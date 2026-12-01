@@ -366,3 +366,8 @@ button, .quest, .world, .node, .title-card { touch-action: manipulation; -webkit
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* passphrase screen */
+.login { max-width: 380px; margin: 12vh auto 0; text-align: center; }
+.login form { display: grid; gap: .8rem; margin-top: 1rem; }
+body.locked header { display: none; }

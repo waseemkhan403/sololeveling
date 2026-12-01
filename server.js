@@ -28,16 +28,28 @@ function today() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+// save.json holds { rev, state }. rev goes up by one on every save, so a device
+// working from an old copy gets a 409 instead of overwriting newer progress.
+function readSave() {
+  if (!fs.existsSync(SAVE)) return { rev: 0, state: null };
+  const d = JSON.parse(fs.readFileSync(SAVE, "utf8"));
+  return d && "rev" in d && "state" in d ? d : { rev: 1, state: d }; // older plain-state saves
+}
+
 function saveState(body) {
-  JSON.parse(body); // refuse to write invalid JSON
+  const { rev, state } = JSON.parse(body);
+  if (!state || typeof state !== "object" || !state.nodes || !state.days) throw new Error("not a save");
+  const cur = readSave();
+  if (rev !== cur.rev) return { conflict: true, ...cur };
+  const next = { rev: cur.rev + 1, state };
   const tmp = SAVE + ".tmp";
-  fs.writeFileSync(tmp, body);
+  fs.writeFileSync(tmp, JSON.stringify(next));
   fs.renameSync(tmp, SAVE);
   // one backup per day, keep the last 30
-  const backup = path.join(BACKUPS, `save-${today()}.json`);
-  fs.writeFileSync(backup, body);
+  fs.writeFileSync(path.join(BACKUPS, `save-${today()}.json`), JSON.stringify(state));
   const files = fs.readdirSync(BACKUPS).filter((f) => f.startsWith("save-")).sort();
   while (files.length > 30) fs.unlinkSync(path.join(BACKUPS, files.shift()));
+  return { rev: next.rev };
 }
 
 const server = http.createServer((req, res) => {
@@ -45,8 +57,8 @@ const server = http.createServer((req, res) => {
 
   if (url.pathname === "/api/state") {
     if (req.method === "GET") {
-      res.writeHead(200, { "Content-Type": TYPES[".json"] });
-      res.end(fs.existsSync(SAVE) ? fs.readFileSync(SAVE) : "null");
+      res.writeHead(200, { "Content-Type": TYPES[".json"], "Cache-Control": "no-store" });
+      res.end(JSON.stringify(readSave()));
       return;
     }
     if (req.method === "PUT") {
@@ -54,8 +66,14 @@ const server = http.createServer((req, res) => {
       req.on("data", (c) => (body += c));
       req.on("end", () => {
         try {
-          saveState(body);
-          res.writeHead(204).end();
+          const r = saveState(body);
+          if (r.conflict) {
+            res.writeHead(409, { "Content-Type": TYPES[".json"] });
+            res.end(JSON.stringify({ rev: r.rev, state: r.state }));
+          } else {
+            res.writeHead(200, { "Content-Type": TYPES[".json"] });
+            res.end(JSON.stringify(r));
+          }
         } catch (e) {
           res.writeHead(400).end(String(e.message));
         }

@@ -101,35 +101,119 @@ let S = null;
 let ui = { view: "map", world: null, node: null };
 let saveTimer = null;
 
-async function load() {
-  let data = null;
-  try {
-    const r = await fetch("/api/state");
-    if (r.ok) data = await r.json();
-  } catch { /* server unreachable */ }
-  if (!data) {
-    try { data = JSON.parse(localStorage.getItem("sq-backup") || "null"); } catch { /* ignore */ }
-  }
-  const def = defaultState();
-  S = Object.assign(def, data || {});
+/* ---------------- sync with the server ----------------
+   The server keeps a revision number. Each save sends the revision it is based on;
+   if another device saved in between, the server answers 409 with its newer copy. */
+let rev = 0, saving = false, dirty = false, memKey = "";
+const KEY_LS = "sq-key";
+
+function getKey() {
+  try { return localStorage.getItem(KEY_LS) || memKey; } catch { return memKey; }
+}
+function setKey(k) {
+  memKey = k;
+  try { localStorage.setItem(KEY_LS, k); } catch { /* remembered for this visit only */ }
+}
+function authHeaders(extra = {}) {
+  const k = getKey();
+  return k ? { ...extra, Authorization: `Bearer ${k}` } : extra;
+}
+function adopt(data) {
+  S = Object.assign(defaultState(), data || {});
   S.settings = Object.assign(defaultState().settings, S.settings);
+}
+async function fetchState() {
+  const r = await fetch("/api/state", { headers: authHeaders(), cache: "no-store" });
+  if (r.status === 401) return { locked: true };
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json(); // { rev, state }
+}
+
+function askKey(wrong) {
+  return new Promise((resolve) => {
+    document.body.classList.add("locked");
+    document.getElementById("hud").innerHTML = "";
+    document.getElementById("view").innerHTML = `
+      <div class="card login">
+        <h2>⚔️ Enter the Realm</h2>
+        <p class="muted">${wrong ? "That passphrase didn't work. Try again." : "Type your passphrase. This device will remember it."}</p>
+        <form id="login-form">
+          <input id="login-key" type="password" autocomplete="current-password" placeholder="Passphrase" required>
+          <button class="primary wide">Enter</button>
+        </form>
+      </div>`;
+    const input = document.getElementById("login-key");
+    input.focus();
+    document.getElementById("login-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      setKey(input.value.trim());
+      document.body.classList.remove("locked");
+      resolve();
+    });
+  });
+}
+
+async function load() {
+  let res = null;
+  try { res = await fetchState(); } catch { /* server unreachable */ }
+  if (res?.locked) { await askKey(!!getKey()); return load(); }
+  let data = null;
+  if (res) { rev = res.rev; data = res.state; }
+  else {
+    try { data = JSON.parse(localStorage.getItem("sq-backup") || "null"); } catch { /* ignore */ }
+    setSync(false);
+  }
+  adopt(data);
 }
 
 function save() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(async () => {
-    const body = JSON.stringify(S);
-    try { localStorage.setItem("sq-backup", body); } catch { /* ignore */ }
-    try {
-      const r = await fetch("/api/state", { method: "PUT", headers: { "Content-Type": "application/json" }, body });
-      setSync(r.ok);
-    } catch { setSync(false); }
-  }, 250);
+  saveTimer = setTimeout(flush, 250);
 }
-function setSync(ok) {
+async function flush() {
+  saveTimer = null;
+  if (saving) { dirty = true; return; }
+  saving = true;
+  try { localStorage.setItem("sq-backup", JSON.stringify(S)); } catch { /* ignore */ }
+  try {
+    const r = await fetch("/api/state", {
+      method: "PUT",
+      headers: authHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ rev, state: S }),
+    });
+    if (r.ok) { rev = (await r.json()).rev; setSync(true); }
+    else if (r.status === 409) {
+      const d = await r.json();
+      rev = d.rev;
+      adopt(d.state);
+      render();
+      toast("Your other device saved newer progress, so this screen was updated. Redo your last step if it's missing.", "", 7000);
+      setSync(true);
+    } else if (r.status === 401) setSync(false, "● not saved: wrong passphrase, reload the page");
+    else setSync(false);
+  } catch { setSync(false); }
+  saving = false;
+  if (dirty) { dirty = false; flush(); }
+}
+function setSync(ok, msg) {
   const el = document.getElementById("sync");
-  if (el) { el.textContent = ok ? "● saved" : "● not saved: is the server running?"; el.className = ok ? "sync ok" : "sync bad"; }
+  if (el) { el.textContent = ok ? "● saved" : msg || "● not saved: check the connection"; el.className = ok ? "sync ok" : "sync bad"; }
 }
+
+// When she switches back to this tab/device, pick up anything saved elsewhere.
+async function refreshFromServer() {
+  if (!S || saveTimer || saving) return;
+  try {
+    const res = await fetchState();
+    if (res.locked || res.rev <= rev) return;
+    rev = res.rev;
+    adopt(res.state);
+    processMissedDays();
+    commit();
+  } catch { /* offline: keep what we have */ }
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refreshFromServer(); });
+window.addEventListener("focus", refreshFromServer);
 
 /* ---------------- core helpers ---------------- */
 const ns = (id) => (S.nodes[id] ||= {});
