@@ -15,5 +15,6 @@
       "database_id": "c911c3f5-6020-465c-880e-6c471ae85ab6"
     }
   ],
+  "workers_dev": true,
   "observability": { "enabled": true }
 }
