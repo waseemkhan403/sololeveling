@@ -1,0 +1,9 @@
+{
+  "name": "upsc-study-quest",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Gamified UPSC study tracker: level 1 to 100 across the syllabus.",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

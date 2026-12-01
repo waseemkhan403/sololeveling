@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UPSC Study Quest</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚔️</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div id="hud" class="hud"></div>
+    <nav class="tabs">
+      <button class="tab" data-action="nav" data-view="map">🗺️ Map</button>
+      <button class="tab" data-action="nav" data-view="quests">📜 Quests</button>
+      <button class="tab" data-action="nav" data-view="shop">🏪 Shop</button>
+      <button class="tab" data-action="nav" data-view="titles">🏆 Titles</button>
+      <button class="tab" data-action="nav" data-view="settings">⚙️ Settings</button>
+      <span id="sync" class="sync"></span>
+    </nav>
+  </header>
+  <main id="view"></main>
+  <div id="toasts"></div>
+  <script src="syllabus.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
