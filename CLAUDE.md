@@ -1,6 +1,6 @@
 # UPSC Study Quest (repo: sololeveling)
 
-A gamified UPSC CSE study tracker, styled as an RPG. The user (the developer) is building it for a friend (she/her). She is preparing for UPSC CSE, targeting **Prelims** next, and her optional subject is **Anthropology**. She uses it on a **laptop and a tablet**.
+A gamified UPSC CSE study tracker, styled as an RPG. The user (the developer) is building it for a friend (she/her). She has been using it since 2026-12-02, so the live data is real. She is preparing for UPSC CSE, targeting **Prelims** next, and her optional subject is **Anthropology**. She uses it on a **laptop and a tablet**.
 
 Live site: https://sololeveling.waseemwhack.workers.dev (Cloudflare Worker `sololeveling`, deployed from GitHub `waseemkhan403/sololeveling`, branch `main`).
 
@@ -106,7 +106,8 @@ These are the user's own decisions. Don't re-argue them or quietly change them. 
 - No Cloudflare Access or Zero Trust: the password is the login.
 
 ## Working rules
-- **Pushing to `main` deploys to her live site.** Always test locally first. Since 2026-12-02 the user has said to keep pushing tested changes to the site without asking, because she hasn't started using it yet and the user tests on the live site. Once she starts using it, confirm again before anything that could affect her saved progress.
+- **Pushing to `main` deploys to her live site.** Always test locally first. **She started using the site on 2026-12-02** (the live database was wiped for her fresh start), so ask the user before every push. Be extra careful with anything that could affect her saved progress (state fields, migrations, XP/coin rules, progress ids) and say so when asking.
+- Never run anything against the live D1 database (`--remote`, dashboard console) without the user's explicit OK: it holds her real progress.
 - `data/` holds the user's local save. Never delete or overwrite it. Test in a copy or in the scratchpad instead.
 - Never break her saved data. New state fields need defaults in `defaultState()`. Removed or renamed fields need a migration.
 - Never commit secrets (`.dev.vars`, `.env`). The real password lives only in Cloudflare.
