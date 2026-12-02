@@ -524,3 +524,29 @@ button.primary.stop { background: linear-gradient(180deg, #8a2f2f, #5e1d1d); bor
 .sys-test summary { cursor: pointer; min-height: 32px; }
 @media (pointer: coarse) { .sys-test textarea { font-size: 16px; } }
 @media (max-width: 600px) { .st-card { padding: 1.3rem 1rem 1rem; } }
+
+/* ---- labyrinth map: one tinted zone per exam ---- */
+.zone-fill { stroke: none; }
+.zone-fill.prelims { fill: #e3b04b0a; }
+.zone-fill.mains { fill: #74a9ff0c; }
+.zone-fill.optional { fill: #b48cff10; }
+.zone-line { stroke-width: 2; stroke-dasharray: 10 8; stroke-linecap: round; }
+.zone-line.prelims { stroke: #e3b04b55; }
+.zone-line.mains { stroke: #74a9ff55; }
+.zone-line.optional { stroke: #b48cff66; }
+.banner.mains rect { stroke: #74a9ff88; }
+.banner.mains text { fill: #a9ccff; }
+.banner.optional rect { stroke: #b48cff99; }
+.banner.optional text { fill: #d2bbff; }
+.map .banner text { font-size: 17px; }
+.road.lit { stroke: #e3b04b99; stroke-width: 5; }
+
+/* several current worlds in the top bar */
+.hud-world.multi { display: flex; flex-direction: column; align-items: flex-start; gap: .25rem; padding: .35em .7em; border: 1px solid var(--line); border-radius: 8px; }
+.hw-list { display: flex; flex-wrap: wrap; gap: .3rem; }
+.hw-btn { font-size: 1.3rem; line-height: 1; padding: .25em .4em; min-width: 40px; background: #151c31; }
+.hw-btn:hover { border-color: var(--gold); }
+button.cur-on { color: var(--gold2); border-color: #7a5d22; background: #e3b04b14; }
+button.cur-on span { margin-left: .3em; color: var(--muted); }
+/* roads pass behind the world names: a dark outline keeps the text clean */
+.map .world .wname, .map .world .wpct, .map .world .flag { paint-order: stroke; stroke: #0b0f1c; stroke-width: 6px; stroke-linejoin: round; }

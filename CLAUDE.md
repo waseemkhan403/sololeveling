@@ -27,7 +27,11 @@ These are the user's own decisions. Don't re-argue them or quietly change them. 
   - There is no daily-goal bonus any more.
   - Undoing anything (hours, a topic, a quest) takes its coins back.
 - **"Study X hours" is a daily quest** (the user's preference). It is also the daily goal.
-- **One subject at a time.** The map is a single path of subject "worlds". She sets one current world.
+- **Several subjects at once** (changed 2026-12-02; it used to be one subject at a time on a single path). UPSC aspirants prepare Prelims, Mains and Optional in parallel.
+  - The world map is a **labyrinth grid**, 4 worlds wide, in syllabus order. Each exam is a tinted zone with a banner: Prelims gold, Mains blue, Optional purple.
+  - Roads join every world to its grid neighbours, plus a few diagonal shortcuts, so there's no fixed order and nothing looks skipped.
+  - A road is lit when a world at either end has progress or is current, and solid gold when both ends are conquered.
+  - She can mark **any number of current worlds** (`S.activeWorlds`, an array; save v7 migrated the old single `activeWorld`). The top bar shows one world's name, or a row of icons when there are several.
 - **Revision is a feature.** Topics go rusty on a spaced schedule and get revised.
 - **Pomodoro timer**, decided 2026-12-02. It replaced the stopwatch:
   - Default lengths are 25-minute focus sessions, 5-minute breaks, and a 15-minute long break after every 4 focus sessions. All are editable in Settings.
@@ -81,7 +85,7 @@ These are the user's own decisions. Don't re-argue them or quietly change them. 
   - her own subtopic `<topic>~<random>`
   - checkpoint `<world>-cp<n>` and boss `<world>-boss`
 
-  Inserting, removing or reordering topics or subtopics would put her saved progress on the wrong items. Only append, or add new worlds. Anything else needs a migration in `migrate()` in `app.js`. The save is currently `version: 6`. Older saves are migrated automatically.
+  Inserting, removing or reordering topics or subtopics would put her saved progress on the wrong items. Only append, or add new worlds. Anything else needs a migration in `migrate()` in `app.js`. The save is currently `version: 7`. Older saves are migrated automatically.
 
 ## Architecture
 - `public/`: static app, plain JS with no build step and no framework.

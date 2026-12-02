@@ -83,7 +83,7 @@ const TOTAL_XP = WORLDS.reduce((a, w) => a + w.xp, 0);
 function defaultState() {
   const t = todayStr();
   return {
-    version: 6,
+    version: 7,
     created: t,
     lastProcessed: addDays(t, -1),
     points: 0,
@@ -93,7 +93,7 @@ function defaultState() {
     purchases: [],
     nodes: {},
     days: {},
-    activeWorld: "p-polity",
+    activeWorlds: ["p-polity"], // the worlds she's working on now (any number, any exam)
     pomo: { phase: "focus", running: false, done: 0 }, // Pomodoro timer (see "study timer" below)
     equippedTitle: null,
     seenTitles: null,
@@ -172,6 +172,13 @@ function migrate() {
     if (S.settings.passMark === 80) S.settings.passMark = 60;
     S.version = 6;
   }
+  if (S.version < 7) {
+    // v6 -> v7: several current worlds instead of one (her one current world carries over)
+    S.activeWorlds = S.activeWorld && WORLD_BY_ID[S.activeWorld] ? [S.activeWorld] : [];
+    delete S.activeWorld;
+    S.version = 7;
+  }
+  S.activeWorlds = (S.activeWorlds || []).filter((id) => WORLD_BY_ID[id]);
 }
 function migrateV1() {
   const N = S.nodes;
@@ -918,8 +925,13 @@ function doRevise(id) {
 const actions = {
   nav: (el) => { ui.view = el.dataset.view; ui.node = null; ui.open = null; render(); window.scrollTo(0, 0); },
   "open-world": (el) => { ui.view = "world"; ui.world = el.dataset.id; ui.node = null; ui.open = null; render(); window.scrollTo(0, 0); },
-  "open-active": () => actions["open-world"]({ dataset: { id: S.activeWorld } }),
-  "set-active": (el) => { S.activeWorld = el.dataset.id; toast(`Your current world is now ${WORLD_BY_ID[el.dataset.id].name}`); commit(); },
+  // several worlds can be current at once (she studies Prelims, Mains and Optional side by side)
+  "toggle-active": (el) => {
+    const id = el.dataset.id, name = WORLD_BY_ID[id].name;
+    if (S.activeWorlds.includes(id)) { S.activeWorlds = S.activeWorlds.filter((x) => x !== id); toast(`${name} is no longer a current world`); }
+    else { S.activeWorlds.push(id); toast(`${name} is now one of your current worlds`); }
+    commit();
+  },
   // tapping a topic opens its subtopics on the map; tapping it again closes them
   "select-node": (el) => {
     const id = el.dataset.id;
@@ -1107,7 +1119,13 @@ function renderHUD() {
   const title = S.equippedTitle ? allTitles().find((t) => t.id === S.equippedTitle)?.name : rankFor(p.level);
   const dy = S.days[todayStr()] || { hours: 0 };
   const hq = hoursQuest();
-  const aw = WORLD_BY_ID[S.activeWorld];
+  const aws = S.activeWorlds.map((id) => WORLD_BY_ID[id]).filter(Boolean);
+  // current worlds: one shows its name; several show a row of icons, each opening its world
+  const cur = !aws.length
+    ? `<button class="hud-world" data-action="nav" data-view="map" title="Pick the worlds you're studying"><span class="hw-icon">⚑</span><span><small>Current worlds</small>Choose on the map</span></button>`
+    : aws.length === 1
+      ? `<button class="hud-world" data-action="open-world" data-id="${aws[0].id}" title="Open your current world"><span class="hw-icon">${aws[0].icon}</span><span><small>Current world</small>${esc(aws[0].name)}</span></button>`
+      : `<div class="hud-world multi"><small>Current worlds</small><div class="hw-list">${aws.map((w) => `<button class="hw-btn" data-action="open-world" data-id="${w.id}" title="${esc(w.name)}" aria-label="Open ${esc(w.name)}">${w.icon}</button>`).join("")}</div></div>`;
   return `
   <div class="hud-left">
     <div class="lvl"><span>LV</span><b>${p.level}</b></div>
@@ -1117,9 +1135,7 @@ function renderHUD() {
       <div class="hud-sub">${fmtXP(p.earned)} / ${fmtXP(p.total)} XP</div>
     </div>
   </div>
-  <button class="hud-world" data-action="open-active" title="Open your current world">
-    <span class="hw-icon">${aw.icon}</span><span><small>Current world</small>${esc(aw.name)}</span>
-  </button>
+  ${cur}
   <div class="hud-right">
     <div class="stat" title="Coins: spend them in the shop"><span class="coin">🪙</span><b>${S.points.toLocaleString()}</b></div>
     <div class="stat" title="Study hours today"><span>⏳</span><b>${hrs(dy.hours || 0)}${hq ? `<small>/${hq.target}h</small>` : "h"}</b></div>
@@ -1137,29 +1153,80 @@ function curve(p, q, bulge = 140, mid = 500) {
   return `M${p.x},${p.y} C${p.x},${my} ${q.x},${my} ${q.x},${q.y}`;
 }
 
+/* The world map is a labyrinth: a 4-wide grid of worlds in saga order (Prelims, then Mains, then Optional),
+   each exam a tinted zone. Roads join every world to its grid neighbours (plus a few diagonal shortcuts),
+   so there's no single path: she studies any worlds at once. A road is lit when a world at either end has
+   progress, and solid gold when both ends are conquered. */
+const MAP = { cols: 4, cellW: 250, rowH: 290, top: 70, inset: 8 };
 function renderMap() {
-  const colX = [140, 380, 620, 860];
-  let y = 30;
-  const pts = [], banners = [];
-  for (const saga of window.SYLLABUS) {
-    banners.push({ y: y + 30, name: saga.name });
-    y += 90;
-    saga.worlds.forEach((w, i) => {
-      const row = Math.floor(i / 4);
-      let col = i % 4;
-      if (row % 2) col = 3 - col;
-      pts.push({ w: WORLD_BY_ID[w.id], x: colX[col], y: y + row * 210 + 70 });
-    });
-    y += Math.ceil(saga.worlds.length / 4) * 210 + 20;
+  const { cols, cellW, rowH, top, inset: d } = MAP;
+  const cells = WORLDS.map((w, i) => {
+    const row = Math.floor(i / cols), col = i % cols, x0 = col * cellW, y0 = top + row * rowH;
+    return { w, row, col, x0, y0, x: x0 + cellW / 2, y: y0 + 145, zone: w.sagaId };
+  });
+  const rows = Math.ceil(cells.length / cols);
+  const at = (r, c) => (r >= 0 && c >= 0 && c < cols ? cells[r * cols + c] : null);
+  const same = (cell, r, c) => at(r, c)?.zone === cell.zone;
+  const H = top + rows * rowH + 30;
+
+  // zone tint + a border drawn just inside the zone's outline (works for L-shaped zones too)
+  let zones = "";
+  const sides = [ // [dr, dc] of the neighbour across this side, and the side's two ends going clockwise
+    { n: [-1, 0], a: [0, 0], b: [1, 0], along: [0, -1, 0, 1] }, // top: ends toward left and right
+    { n: [0, 1], a: [1, 0], b: [1, 1], along: [-1, 0, 1, 0] },  // right
+    { n: [1, 0], a: [1, 1], b: [0, 1], along: [0, 1, 0, -1] },  // bottom
+    { n: [0, -1], a: [0, 1], b: [0, 0], along: [1, 0, -1, 0] }, // left
+  ];
+  for (const cell of cells) {
+    zones += `<rect class="zone-fill ${cell.zone}" x="${cell.x0}" y="${cell.y0}" width="${cellW}" height="${rowH}"/>`;
+    for (const s of sides) {
+      if (same(cell, cell.row + s.n[0], cell.col + s.n[1])) continue;
+      // ends: shorten at convex corners, extend at concave ones, so the inset outline joins up
+      const end = (k) => {
+        const [dr1, dc1] = k ? [s.along[2], s.along[3]] : [s.along[0], s.along[1]];
+        const next = same(cell, cell.row + dr1, cell.col + dc1);
+        const diag = same(cell, cell.row + dr1 + s.n[0], cell.col + dc1 + s.n[1]);
+        return !next ? d : diag ? -d : 0;
+      };
+      const P = (corner) => [cell.x0 + corner[0] * cellW, cell.y0 + corner[1] * rowH];
+      const [ax, ay] = P(s.a), [bx, by] = P(s.b);
+      const ux = Math.sign(bx - ax), uy = Math.sign(by - ay), nx = -s.n[1], ny = -s.n[0]; // along, inward
+      const e0 = end(0), e1 = end(1);
+      zones += `<line class="zone-line ${cell.zone}" x1="${ax + ux * e0 + nx * d}" y1="${ay + uy * e0 + ny * d}" x2="${bx - ux * e1 + nx * d}" y2="${by - uy * e1 + ny * d}"/>`;
+    }
   }
-  let paths = "";
-  for (let i = 0; i < pts.length - 1; i++) {
-    const done = worldComplete(pts[i].w);
-    paths += `<path class="road ${done ? "done" : ""}" d="${curve(pts[i], pts[i + 1])}"/>`;
+  // one banner per exam, sitting on the top edge of the zone's first row
+  const banners = window.SYLLABUS.map((saga) => {
+    const first = cells.find((c) => c.zone === saga.id);
+    if (!first) return "";
+    const span = cells.filter((c) => c.zone === saga.id && c.row === first.row);
+    const spanW = span.length * cellW, cx = span[0].x0 + spanW / 2;
+    const want = Math.max(110, saga.name.length * 10 + 26), half = Math.min(want, spanW / 2 - 16);
+    const squeeze = want > half ? ` textLength="${2 * half - 36}" lengthAdjust="spacingAndGlyphs"` : ""; // long names fit the zone
+    return `<g class="banner ${saga.id}" transform="translate(${cx},${first.y0 + d})">
+      <rect x="${-half}" y="-18" width="${2 * half}" height="36" rx="6"/><text y="6" text-anchor="middle"${squeeze}>${esc(saga.name)}</text></g>`;
+  }).join("");
+
+  // roads: grid neighbours, plus a diagonal shortcut in some squares of four
+  const links = [];
+  for (const c of cells) {
+    if (at(c.row, c.col + 1)) links.push([c, at(c.row, c.col + 1)]);
+    if (at(c.row + 1, c.col)) links.push([c, at(c.row + 1, c.col)]);
+    if ((c.row + 2 * c.col) % 3 === 0 && at(c.row + 1, c.col + 1) && at(c.row, c.col + 1)) {
+      links.push((c.row + c.col) % 2 ? [at(c.row, c.col + 1), at(c.row + 1, c.col)] : [c, at(c.row + 1, c.col + 1)]);
+    }
   }
+  const paths = links.map(([p, q], i) => {
+    const mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2, len = Math.hypot(q.x - p.x, q.y - p.y), k = (i % 2 ? 1 : -1) * 38;
+    const cx = mx - ((q.y - p.y) / len) * k, cy = my + ((q.x - p.x) / len) * k; // bend sideways a little
+    const done = worldComplete(p.w) && worldComplete(q.w);
+    const lit = [p.w, q.w].some((w) => worldEarned(w) > 0 || S.activeWorlds.includes(w.id));
+    return `<path class="road ${done ? "done" : lit ? "lit" : ""}" d="M${p.x},${p.y} Q${cx.toFixed(1)},${cy.toFixed(1)} ${q.x},${q.y}"/>`;
+  }).join("");
+
   const r = 56, C = 2 * Math.PI * (r + 8);
-  const worlds = pts.map(({ w, x, y }) => {
-    const pr = worldProgress(w), active = w.id === S.activeWorld, done = worldComplete(w);
+  const worlds = cells.map(({ w, x, y }) => {
+    const pr = worldProgress(w), active = S.activeWorlds.includes(w.id), done = worldComplete(w);
     return `<g class="world ${active ? "active" : ""} ${done ? "complete" : ""}" data-action="open-world" data-id="${w.id}" transform="translate(${x},${y})">
       <circle class="halo" r="${r + 20}"/>
       <circle class="ring-bg" r="${r + 8}"/>
@@ -1171,12 +1238,9 @@ function renderMap() {
       ${active ? `<text class="flag" y="${-r - 26}" text-anchor="middle">⚑ CURRENT</text>` : ""}
     </g>`;
   }).join("");
-  const bannerSvg = banners.map((b) => `<g class="banner" transform="translate(500,${b.y})">
-      <rect x="${-Math.max(190, b.name.length * 9.5 + 30)}" y="-26" width="${2 * Math.max(190, b.name.length * 9.5 + 30)}" height="44" rx="6"/>
-      <text y="4" text-anchor="middle">${esc(b.name)}</text></g>`).join("");
   return `<section class="map-wrap">
-    <p class="lede">Your journey from Level 1 to 100. Study one world at a time. Click a world to enter it.</p>
-    <svg class="map" viewBox="0 0 1000 ${y}" role="img" aria-label="World map">${paths}${bannerSvg}${worlds}</svg>
+    <p class="lede">Your journey from Level 1 to 100. Every road is open: study any worlds you like, in any order. Tap a world to enter it, and mark the ones you're working on as current.</p>
+    <svg class="map" viewBox="0 0 ${cols * cellW} ${H}" role="img" aria-label="World map">${zones}${paths}${banners}${worlds}</svg>
   </section>`;
 }
 
@@ -1270,7 +1334,7 @@ function renderWorld() {
       <text class="inner" y="${typeof inner === "number" ? 7 : 8}" text-anchor="middle">${inner}</text>
       <text class="nlabel" y="${n.kind === "boss" ? 64 : 56}" text-anchor="middle">${esc(label)}</text></g>`;
   }).join("");
-  const pr = worldProgress(w), active = w.id === S.activeWorld;
+  const pr = worldProgress(w), active = S.activeWorlds.includes(w.id);
   const done = w.nodes.filter((n) => n.kind === "topic" && topicDone(n)).length, tot = w.nodes.filter((n) => n.kind === "topic").length;
   const sel = ui.node && (NODE_BY_ID[ui.node] || findPart(ui.node));
   return `<section class="world-view ${sel ? "with-panel" : ""}">
@@ -1281,7 +1345,7 @@ function renderWorld() {
         <div class="wh-side">
           <div class="wh-lvl" title="Subject level"><small>Subject Lv</small><b>${worldLevel(w)}</b><small>of ${w.maxLevel}</small></div>
           <div class="wh-prog"><b>${Math.floor(pr * 100)}%</b><small>${fmtXP(worldEarned(w))} / ${fmtXP(w.xp)} XP</small><small>${done}/${tot} topics</small></div>
-          ${active ? `<span class="pill gold">⚑ Current world</span>` : `<button data-action="set-active" data-id="${w.id}">⚑ Make this my current world</button>`}
+          ${active ? `<button class="cur-on" data-action="toggle-active" data-id="${w.id}" title="Stop marking this as a current world">⚑ Current world <span aria-hidden="true">✕</span></button>` : `<button data-action="toggle-active" data-id="${w.id}">⚑ Mark as a current world</button>`}
         </div>
       </div>
       <p class="hint">Tap a topic to open its subtopics. Every subtopic you finish gives XP. Conquering this world earns the title <b>“${esc(w.title)}”</b>.</p>
