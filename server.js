@@ -21,6 +21,8 @@ const TYPES = {
   ".svg": "image/svg+xml",
   ".png": "image/png",
   ".ico": "image/x-icon",
+  ".jpg": "image/jpeg",
+  ".wav": "audio/wav",
 };
 
 function today() {

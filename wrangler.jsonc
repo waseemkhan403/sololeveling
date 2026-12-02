@@ -16,5 +16,7 @@
     }
   ],
   "workers_dev": true,
+  // every minute: send a push notification when a Pomodoro phase has ended
+  "triggers": { "crons": ["* * * * *"] },
   "observability": { "enabled": true }
 }

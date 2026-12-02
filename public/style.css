@@ -463,3 +463,12 @@ button.primary.stop { background: linear-gradient(180deg, #8a2f2f, #5e1d1d); bor
 .pa-card h2 { margin: 0 0 .4rem; }
 .pa-card p { color: var(--muted); margin: 0 0 1.2rem; }
 .pa-btns { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: center; }
+
+/* ---- background sound + alerts (Pomodoro card) ---- */
+.noise-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .6rem 1rem; margin: 1rem 0 .4rem; padding: .7rem; border: 1px dashed var(--line); border-radius: 10px; }
+.noise-btns { display: flex; gap: .5rem; }
+.chip { border-radius: 99px; padding: .45em 1em; }
+.chip.on { background: linear-gradient(180deg, #2a5a8a, #1b3b5e); border-color: #8fd3ff; color: #fff; box-shadow: 0 0 12px #4aa3ff66; }
+#noise-vol { width: 140px; accent-color: var(--gold); padding: 0; }
+.push-row button.on { color: var(--gold2); border-color: #7a5d22; }
+@media (pointer: coarse) { #noise-vol { width: 180px; height: 32px; } }

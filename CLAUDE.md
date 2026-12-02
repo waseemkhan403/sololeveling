@@ -34,6 +34,19 @@ These are the user's own decisions. Don't re-argue them or quietly change them. 
   - Only focus time counts as study hours, including a session she stops early. Breaks never count.
   - When a phase ends, a chime plays and a pop-up appears. She taps to start the next phase, so nothing runs on its own.
   - There are no extra coins per session.
+- **Background sound** (Pomodoro card), decided 2026-12-02:
+  - "Rain" or "Stream", one at a time, with a volume slider. It loops until turned off.
+  - It's a plain `<audio>` element, so it keeps playing in the background on Android.
+  - The choice is per device: the volume is kept in localStorage under `sq-noise-vol`.
+  - Files are `public/sounds/rain.wav` and `stream.wav`: 22 kHz mono loops, cross-faded so they repeat without a click.
+  - Sources, both free to use without credit:
+    - Wikimedia Commons "Rain against the window.ogg" by cori (public domain).
+    - "433589 jackthemurray stream-river-water-up-close.wav" by jackthemurray (CC0).
+- **Push alerts** when a focus session or break ends, decided 2026-12-02. She has an **Android tablet** (not an iPad) and a laptop.
+  - She turns them on per device with "Alert me when a session ends".
+  - A cron trigger in the Worker runs every minute. If the saved `S.pomo` phase has ended, it sends an empty web push (VAPID) to every subscribed device.
+  - `public/sw.js` then fetches the message text from `/api/push/message` and shows the notification.
+  - Alerts arrive up to about 1 minute late. They work only on the live site.
 - **Checkpoints** after every few topics, and a **final boss** per world. Passing needs a test score ≥ pass mark (**80%**, decided 2026-12-02). For now the score is typed in by hand. The plan is AI-generated tests later (see Roadmap).
 - **Level-ups** show a full-screen celebration pop-up (`showLevelUp` in `app.js`). Reaching **level 2** also shows the user's "You have acquired the qualifications to be a Player" notification image (`public/img/level2.jpg`) with an "Accept" button.
 - **Titles**: rank titles by level, one conquest title per world, and feat titles. One title can be equipped.
@@ -67,7 +80,11 @@ These are the user's own decisions. Don't re-argue them or quietly change them. 
   - The client also reloads from the server when the window regains focus, and keeps a localStorage backup under `sq-backup`.
 - `worker/index.js`: Cloudflare Worker. It serves `public/` through the ASSETS binding, stores the save in D1 (`DB` → `sololeveling-db`, tables `saves` and `backups`, with 30 daily backups), and creates the schema itself. Every `/api` call needs `Authorization: Bearer <APP_KEY>`. `APP_KEY` is a Worker secret (the password). The client asks for it once per device and stores it in localStorage under `sq-key`.
 - `server.js` plus `start.bat` (`npm start`): local Node server for testing at http://localhost:3000. It has no password and saves to `data/save.json` with backups in `data/backups/`.
-- `wrangler.jsonc`: Worker config. Keep `name`, the D1 id, and `"workers_dev": true`.
+- `wrangler.jsonc`: Worker config. Keep `name`, the D1 id, `"workers_dev": true`, and the every-minute cron trigger.
+- Worker secrets:
+  - `APP_KEY`: the password.
+  - `VAPID_JWK`: the push signing key, as a P-256 private JWK in JSON. Its local copy is in `.dev.vars`, wrapped in single quotes. Never commit it.
+- D1 tables: `saves`, `backups`, `push_subs`, `push_sent`, `push_msg`.
 - No Cloudflare Access or Zero Trust: the password is the login.
 
 ## Working rules

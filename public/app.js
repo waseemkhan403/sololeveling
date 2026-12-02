@@ -536,6 +536,83 @@ function pomoAlert(title, text, next) {
   });
 }
 
+/* ---------------- background sound (rain / stream) ----------------
+   One sound at a time, looping until she turns it off. Per-device choice (volume kept in localStorage).
+   A plain <audio> element, so Android keeps playing it with the screen off or in another app. */
+const SOUNDS = {
+  rain: { label: "Rain", icon: "🌧️", src: "sounds/rain.wav" },
+  stream: { label: "Stream", icon: "🏞️", src: "sounds/stream.wav" },
+};
+const noise = { on: null, last: "rain", vol: 0.5, cache: {} };
+try { const v = localStorage.getItem("sq-noise-vol"); if (v !== null) noise.vol = Math.min(1, Math.max(0, Number(v))); } catch { /* default volume */ }
+function setNoise(kind) {
+  for (const a of Object.values(noise.cache)) a.pause();
+  if (!kind || noise.on === kind) { noise.on = null; return; }
+  const a = (noise.cache[kind] ||= Object.assign(new Audio(SOUNDS[kind].src), { loop: true, preload: "auto" }));
+  a.volume = noise.vol;
+  a.play().catch(() => { noise.on = null; toast("Couldn't start the sound. Tap it again.", "bad"); render(); });
+  noise.on = noise.last = kind;
+  if ("mediaSession" in navigator) {
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({ title: `${SOUNDS[kind].label} sounds`, artist: "UPSC Study Quest" });
+      navigator.mediaSession.setActionHandler("pause", () => { setNoise(null); render(); });
+      navigator.mediaSession.setActionHandler("play", () => { setNoise(noise.last); render(); });
+    } catch { /* media controls not supported */ }
+  }
+}
+document.addEventListener("input", (e) => {
+  if (e.target.id !== "noise-vol") return;
+  noise.vol = Number(e.target.value);
+  for (const a of Object.values(noise.cache)) a.volume = noise.vol;
+  try { localStorage.setItem("sq-noise-vol", String(noise.vol)); } catch { /* not remembered */ }
+});
+
+/* ---------------- push alerts (Pomodoro end) ----------------
+   The Worker checks every minute; if a focus session or break has ended it pushes to every device that
+   turned alerts on, and public/sw.js shows the notification. Works on the live site only. */
+const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+let pushOn = false;
+try { pushOn = localStorage.getItem("sq-push") === "on"; } catch { /* off */ }
+const setPushFlag = (on) => { pushOn = on; try { localStorage.setItem("sq-push", on ? "on" : "off"); } catch { /* ignore */ } };
+const keyBytes = (b64) => Uint8Array.from(atob(b64.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((b64.length + 3) % 4)), (c) => c.charCodeAt(0));
+async function enablePush() {
+  try {
+    if ((await Notification.requestPermission()) !== "granted") return toast("Notifications are blocked. Allow them for this site in the browser's settings, then try again.", "bad", 8000);
+    const kr = await fetch("/api/push/key", { cache: "no-store" });
+    if (!kr.ok) return toast("Alerts only work on the live site.", "bad");
+    const { key } = await kr.json();
+    const reg = await navigator.serviceWorker.register("sw.js");
+    await navigator.serviceWorker.ready;
+    const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) }));
+    const r = await fetch("/api/push/subscribe", { method: "POST", headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ subscription: sub }) });
+    if (!r.ok) throw new Error(`server said ${r.status}`);
+    setPushFlag(true);
+    toast("🔔 Alerts are on for this device. You'll get a notification when a session or break ends.", "gold", 6000);
+  } catch (e) { toast(`Couldn't turn on alerts: ${e.message || e}`, "bad", 8000); }
+  render();
+}
+async function disablePush() {
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    const sub = await reg?.pushManager.getSubscription();
+    if (sub) {
+      await fetch("/api/push/unsubscribe", { method: "POST", headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ endpoint: sub.endpoint }) });
+      await sub.unsubscribe();
+    }
+  } catch { /* already gone */ }
+  setPushFlag(false);
+  toast("Alerts are off for this device.");
+  render();
+}
+// on start-up: if this device had alerts on, make sure the subscription still exists
+async function checkPush() {
+  if (!pushOn || !pushSupported()) return;
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (!(await reg?.pushManager.getSubscription()) || Notification.permission !== "granted") { setPushFlag(false); render(); }
+  } catch { /* keep as is */ }
+}
+
 /* ---------------- titles ---------------- */
 function stats() {
   let topicsDone = 0, cpPassed = 0;
@@ -735,6 +812,8 @@ const actions = {
     } else pomoStop(); // end the break early
     commit();
   },
+  noise: (el) => { setNoise(el.dataset.kind); render(); },
+  "push-toggle": () => (pushOn ? disablePush() : enablePush()),
   "pomo-skip": () => {
     if (S.pomo.running || S.pomo.phase === "focus") return;
     S.pomo = { phase: "focus", running: false, done: S.pomo.phase === "long" ? 0 : S.pomo.done };
@@ -1140,6 +1219,12 @@ function renderQuests() {
         ? (S.pomo.phase === "focus" ? "■ Stop focus (time so far still counts)" : "⏭ End break now")
         : (S.pomo.phase === "focus" ? `▶ Start focus (${S.settings.focusMin} min)` : `${POMO[S.pomo.phase].icon} Start ${POMO[S.pomo.phase].label.toLowerCase()} (${breakMins(S.pomo.phase)} min)`)}</button>
       ${!S.pomo.running && S.pomo.phase !== "focus" ? `<p class="center"><button class="link" data-action="pomo-skip">Skip break</button></p>` : ""}
+      <div class="noise-row">
+        <span class="muted small">🎧 Background sound</span>
+        <div class="noise-btns">${Object.entries(SOUNDS).map(([k, x]) => `<button class="chip ${noise.on === k ? "on" : ""}" data-action="noise" data-kind="${k}" aria-pressed="${noise.on === k}">${x.icon} ${x.label}</button>`).join("")}</div>
+        <input type="range" id="noise-vol" min="0" max="1" step="0.05" value="${noise.vol}" aria-label="Background sound volume">
+      </div>
+      ${pushSupported() ? `<p class="center push-row"><button class="${pushOn ? "ghost on" : "ghost"}" data-action="push-toggle">${pushOn ? "🔔 Alerts on for this device · turn off" : "🔕 Alert me when a session ends"}</button></p>` : ""}
       <div class="progress"><i style="width:${pct * 100}%"></i></div>
       <p class="center muted">Today: <b>${hrs(dy.hours || 0)} h</b>${hq ? ` of ${hq.target} h` : ""} · <b>${dy.pomos || 0}</b> 🍅 session${dy.pomos === 1 ? "" : "s"}</p>
       <div class="row center"><span class="muted small">Forgot the timer?</span>
@@ -1339,5 +1424,6 @@ document.addEventListener("change", (e) => {
   checkUnlocks();
   save();
   render();
+  checkPush();
   setInterval(tick, 1000);
 })();
