@@ -1141,7 +1141,7 @@ function curve(p, q, bulge = 140, mid = 500) {
   return `M${p.x},${p.y} C${p.x},${my} ${q.x},${my} ${q.x},${q.y}`;
 }
 
-/* The world map is a labyrinth: a square 4-wide grid of worlds in saga order (Prelims, then Mains, then Optional).
+/* The world map is a labyrinth: a square 4-wide grid of worlds in a fixed shuffled order (MAP_ORDER).
    Each medallion carries a small P / M / O badge for its exam and glows in that exam's colour on hover / when current. Roads join every world to its grid neighbours
    (plus a few diagonal shortcuts), so there's no single path: she studies any worlds at once. A road is lit
    when a world at either end has progress or is current, and solid gold when both ends are conquered. */
@@ -1151,9 +1151,14 @@ const EXAM_BADGE = {
   mains: { letter: "M", name: "Mains", fill: "#0f1d3c", color: "#74a9ff" },
   optional: { letter: "O", name: "Optional", fill: "#22163d", color: "#b48cff" },
 };
+// Where each world sits on the map: one fixed random shuffle, Prelims/Mains/Optional mixed (the user's choice).
+// Only the map position changes; progress is keyed by world id, so this never touches her save.
+// Worlds not listed here (added later) go at the end.
+const MAP_ORDER = ["p-sci", "p-history", "m-gs2", "o-anth2", "p-geo", "p-eco", "m-essay", "p-ca", "o-anth1", "m-gs3", "m-gs1", "p-env", "p-polity", "m-gs4", "p-csat", "m-eng"];
+const mapWorlds = () => [...MAP_ORDER.map((id) => WORLD_BY_ID[id]).filter(Boolean), ...WORLDS.filter((w) => !MAP_ORDER.includes(w.id))];
 function renderMap() {
   const { cols, cellW, rowH, top } = MAP;
-  const cells = WORLDS.map((w, i) => {
+  const cells = mapWorlds().map((w, i) => {
     const row = Math.floor(i / cols), col = i % cols, x0 = col * cellW, y0 = top + row * rowH;
     return { w, row, col, x0, y0, x: x0 + cellW / 2, y: y0 + 100 };
   });
