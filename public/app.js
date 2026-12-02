@@ -469,7 +469,7 @@ function logTime(start, end) {
    Only focus time counts as study hours, including a focus session she stops early. When a phase ends a
    chime plays and she taps to start the next one; nothing runs on its own. */
 const POMO = {
-  focus: { label: "Focus", icon: "🍅" },
+  focus: { label: "Focus", icon: "👒" },
   short: { label: "Short break", icon: "☕" },
   long: { label: "Long break", icon: "🌙" },
 };
@@ -1257,7 +1257,7 @@ function renderQuests() {
 /* ---- shop ---- */
 function renderShop() {
   return `<section>
-    <div class="shop-head"><h1>🏪 The Tavern</h1><div class="purse">🪙 <b>${S.points.toLocaleString()}</b> coins</div></div>
+    <div class="shop-head"><h1>🏪 Entertainment District </h1><div class="purse">🪙 <b>${S.points.toLocaleString()}</b> coins</div></div>
     <p class="lede">Spend what you earned. Entertainment is only fun when it's earned.</p>
     <div class="shop">${S.rewards.map((r) => `<div class="reward ${S.points >= r.cost ? "" : "poor"}">
       <button class="icon-btn del" data-action="del-reward" data-id="${r.id}" title="Remove reward">✕</button>
