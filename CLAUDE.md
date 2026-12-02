@@ -58,7 +58,7 @@ These are the user's own decisions. Don't re-argue them or quietly change them. 
 - No Cloudflare Access or Zero Trust: the password is the login.
 
 ## Working rules
-- **Pushing to `main` deploys to her live site.** Test locally first, and ask the user before pushing.
+- **Pushing to `main` deploys to her live site.** Always test locally first. Since 2026-12-02 the user has said to keep pushing tested changes to the site without asking, because she hasn't started using it yet and the user tests on the live site. Once she starts using it, confirm again before anything that could affect her saved progress.
 - `data/` holds the user's local save. Never delete or overwrite it. Test in a copy or in the scratchpad instead.
 - Never break her saved data. New state fields need defaults in `defaultState()`. Removed or renamed fields need a migration.
 - Never commit secrets (`.dev.vars`, `.env`). The real password lives only in Cloudflare.
