@@ -730,7 +730,6 @@ const actions = {
     if (!p.running) pomoStart();
     else if (p.phase === "focus") {
       const mins = Math.floor((Date.now() - p.start) / 60000);
-      if (!confirm(`Stop this focus session early? The ${mins} minute${mins === 1 ? "" : "s"} you've studied will still count.`)) return;
       pomoStop();
       toast(`Focus stopped. ${mins} min logged.`);
     } else pomoStop(); // end the break early
