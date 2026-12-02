@@ -32,7 +32,7 @@ These are the user's own decisions. Don't re-argue them or quietly change them. 
   - Roads join every world to its grid neighbours, plus a few diagonal shortcuts, so there's no fixed order and nothing looks skipped.
   - A road is lit when a world at either end has progress or is current, and solid gold when both ends are conquered.
   - She can mark **any number of current worlds** (`S.activeWorlds`, an array; save v7 migrated the old single `activeWorld`). They show on the map (⚑ CURRENT) and the world page.
-- **Top bar** (decided 2026-12-02): only level/title/XP bar, coins and a ⚙️ gear button for Settings. The Pomodoro button was removed from it (the timer lives on the Train page only). The tabs Map, Train, Shop, Titles are right-aligned. The "Quests" tab is now called **Train** (the route is still `#quests`). The user removed the current-worlds box, today's hours counter and the "● saved" status (removed completely, even save-failure warnings).
+- **Top bar** (decided 2026-12-02): only level/title/XP bar, coins and a ⚙️ gear button for Settings. The Pomodoro button was removed from it (the timer lives on the Train page only). The tabs Map, Train, Shop, Titles stay left-aligned (right-aligned was tried and felt too empty). The "Quests" tab is now called **Train** (the route is still `#quests`). The user removed the current-worlds box, today's hours counter and the "● saved" status (removed completely, even save-failure warnings).
 - **Revision is a feature.** Topics go rusty on a spaced schedule and get revised.
 - **Pomodoro timer**, decided 2026-12-02. It replaced the stopwatch:
   - Default lengths are 25-minute focus sessions, 5-minute breaks, and a 15-minute long break after every 4 focus sessions. All are editable in Settings.

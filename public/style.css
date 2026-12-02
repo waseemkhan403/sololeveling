@@ -126,7 +126,6 @@ header {
 @keyframes pulse { 50% { box-shadow: 0 0 0 6px #c95a5a22; } }
 
 .tabs { display: flex; gap: .3rem; padding: 0 1.5rem; max-width: 1400px; margin: 0 auto; align-items: center; }
-.tabs > .tab:first-child { margin-left: auto; } /* tabs sit on the right (safe if the row ever scrolls) */
 /* Settings lives in the top bar as a gear icon (the tab rendering marks it .on like the other tabs) */
 .tab.gear { font-size: 1.35rem; line-height: 1; min-width: 44px; min-height: 44px; padding: .3em .5em; border: 1px solid var(--line); border-radius: 10px; }
 .tab.gear.on { border-color: var(--gold); background: #e3b04b14; }
