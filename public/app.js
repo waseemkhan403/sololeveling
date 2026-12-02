@@ -1213,7 +1213,6 @@ function renderMap() {
     </g>`;
   }).join("");
   return `<section class="map-wrap">
-    <p class="lede">Your journey from Level 1 to 100. Every road is open: study any worlds you like, in any order. Tap a world to enter it, and mark the ones you're working on as current. <b>P</b> = Prelims, <b>M</b> = Mains, <b>O</b> = Optional.</p>
     <svg class="map" viewBox="0 0 ${cols * cellW} ${H}" role="img" aria-label="World map">${paths}${worlds}</svg>
   </section>`;
 }
