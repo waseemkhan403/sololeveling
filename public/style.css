@@ -537,3 +537,6 @@ button.cur-on span { margin-left: .3em; color: var(--muted); }
 /* exam badge (P / M / O) on each world medallion */
 .exam-badge text { font-family: var(--serif); font-weight: 900; font-size: 17px; }
 .exam-badge circle { filter: drop-shadow(0 0 4px #000c); }
+/* exam areas on the map (colours are set on the elements themselves) */
+.zone-fill { stroke: none; }
+.zone-line { stroke-width: 2; stroke-dasharray: 10 8; stroke-linecap: round; }

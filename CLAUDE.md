@@ -28,7 +28,7 @@ These are the user's own decisions. Don't re-argue them or quietly change them. 
   - Undoing anything (hours, a topic, a quest) takes its coins back.
 - **"Study X hours" is a daily quest** (the user's preference). It is also the daily goal.
 - **Several subjects at once** (changed 2026-12-02; it used to be one subject at a time on a single path). UPSC aspirants prepare Prelims, Mains and Optional in parallel.
-  - The world map is a **labyrinth grid**, 4 worlds wide, in syllabus order. There are no zone backgrounds or saga headings (the user removed them). Instead each medallion has a small badge on its top-right: **P** (Prelims, gold), **M** (Mains, blue), **O** (Optional, purple).
+  - The world map is a **labyrinth grid**, 4 worlds wide, in syllabus order. Each exam area has a faint tint and a dashed outline in its colour: Prelims gold, Mains blue, Optional purple. There are **no saga heading banners** (the user removed them). Each medallion has a badge on its top-right: **P**, **M** or **O**, in the same colour.
   - Roads join every world to its grid neighbours, plus a few diagonal shortcuts, so there's no fixed order and nothing looks skipped.
   - A road is lit when a world at either end has progress or is current, and solid gold when both ends are conquered.
   - She can mark **any number of current worlds** (`S.activeWorlds`, an array; save v7 migrated the old single `activeWorld`). The top bar shows one world's name, or a row of icons when there are several.
