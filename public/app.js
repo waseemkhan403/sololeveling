@@ -602,6 +602,171 @@ async function ensurePush() {
 // some browsers only show the permission prompt after a tap
 document.addEventListener("pointerdown", () => { if (pushSupported() && Notification.permission === "default") ensurePush(); });
 
+/* ---------------- AI tests ("The System") ----------------
+   Finishing a subtopic, revising one, and clearing a checkpoint or the boss all need a test, which
+   Claude (Haiku) writes and grades on the server (worker/ai-test.mjs). Pass mark: S.settings.passMark.
+   - subtopic: 3 MCQ + 2 short. Locked until passed; a fail starts a retest with fresh questions.
+   - revision: the same test, but she can close it (the subtopic stays rusty).
+   - checkpoint: 6 MCQ + 4 short on its topics; boss: 9 MCQ + 6 short on the whole world, harder. Both locked.
+   The open test lives only in this tab, so reloading the page drops it (the user's choice).
+   If the AI can't be reached (no key, no credit, offline) the item is marked complete without a test. */
+const TEST_SIZE = { sub: [3, 2], rev: [3, 2], cp: [6, 4], boss: [9, 6] };
+let activeTest = null;
+
+async function testApi(path, body) {
+  const r = await fetch(`/api/test/${path}`, { method: "POST", headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+  return d;
+}
+
+// syllabus text for a test: the subtopic with its topic, or every topic (with subtopics) a checkpoint covers
+function partTestItems(t, p) {
+  if (t.single && !p.custom) return [t.text];
+  return [`Topic: ${t.text}\n  ${p.custom ? "Her own subtopic" : "Subtopic"}: ${p.text}`];
+}
+function topicsTestItems(topics) {
+  return topics.map((t) => {
+    const parts = topicParts(t).filter((p) => !(t.single && !p.custom && p.text === t.text));
+    return `Topic ${t.num}: ${t.text}${parts.length ? `\n  Subtopics: ${parts.map((p) => p.text).join("; ")}` : ""}`;
+  });
+}
+
+function startTest(opts) {
+  if (activeTest) return;
+  const el = document.createElement("div");
+  el.className = "sys-test";
+  el.setAttribute("role", "dialog");
+  el.setAttribute("aria-modal", "true");
+  document.body.appendChild(el);
+  activeTest = { ...opts, el, attempt: 0, seen: [] };
+  el.addEventListener("click", onTestClick);
+  el.addEventListener("input", onTestInput);
+  newAttempt();
+}
+
+function newAttempt() {
+  const T = activeTest;
+  T.attempt++;
+  Object.assign(T, { phase: "intro", questions: null, answers: {}, results: null, error: null, ready: false });
+  drawTest();
+  T.loading = testApi("new", { kind: T.kind, subject: T.subject, items: T.items, avoid: T.seen })
+    .then((d) => {
+      if (activeTest !== T) return;
+      T.questions = d.questions; T.mock = !!d.mock; T.ready = true;
+      T.seen.push(...d.questions.map((q) => q.q));
+      if (T.phase === "loading") { T.phase = "questions"; drawTest(); } // still on the intro: "Accept" shows them
+    })
+    .catch((e) => { if (activeTest === T) { T.phase = "error"; T.error = e.message; drawTest(); } });
+}
+
+function closeTest() {
+  activeTest?.el.remove();
+  activeTest = null;
+}
+
+// she answered: MCQs are marked here; written answers go to Claude
+async function submitTest() {
+  const T = activeTest, qs = T.questions;
+  const missing = qs.findIndex((q, i) => q.type === "mcq" && T.answers[i] == null);
+  if (missing >= 0) return toast(`Question ${missing + 1} needs an answer.`, "bad");
+  const blank = qs.filter((q, i) => q.type === "short" && !String(T.answers[i] || "").trim()).length;
+  if (blank && !confirm(`${blank} written answer${blank > 1 ? "s are" : " is"} blank and will score 0. Submit anyway?`)) return;
+  T.phase = "grading"; drawTest();
+  const results = qs.map((q, i) => (q.type === "mcq" ? { score: Number(T.answers[i]) === q.answer ? 10 : 0 } : null));
+  const toGrade = qs.map((q, i) => ({ q, i })).filter(({ q, i }) => q.type === "short" && String(T.answers[i] || "").trim());
+  qs.forEach((q, i) => { if (q.type === "short" && !results[i] && !toGrade.some((g) => g.i === i)) results[i] = { score: 0, feedback: "No answer was written." }; });
+  try {
+    if (toGrade.length) {
+      const d = await testApi("grade", { subject: T.subject, items: toGrade.map(({ q, i }) => ({ q: q.q, keyPoints: q.keyPoints, answer: T.answers[i] })) });
+      toGrade.forEach(({ i }, k) => (results[i] = d.results[k]));
+    }
+  } catch (e) {
+    if (activeTest !== T) return;
+    T.phase = "error"; T.error = e.message; drawTest();
+    return;
+  }
+  if (activeTest !== T) return;
+  T.results = results;
+  T.score = Math.round((results.reduce((a, r) => a + r.score, 0) / (qs.length * 10)) * 100);
+  T.passed = T.score >= S.settings.passMark;
+  T.phase = "result";
+  T.onAttempt?.(T.score);
+  drawTest();
+}
+
+function onTestInput(e) {
+  const i = e.target.dataset?.tq;
+  if (i != null && activeTest) activeTest.answers[i] = e.target.value;
+}
+function onTestClick(e) {
+  const a = e.target.closest("[data-t]")?.dataset.t, T = activeTest;
+  if (!a || !T) return;
+  if (a === "begin") { T.phase = T.ready ? "questions" : "loading"; drawTest(); }
+  if (a === "submit") submitTest();
+  if (a === "retest") newAttempt();
+  if (a === "close") closeTest();
+  if (a === "pass") { const fn = T.onPass, score = T.score; closeTest(); fn(score); }
+  if (a === "skip") { const fn = T.onPass; closeTest(); fn(null); } // AI unreachable: complete without a test
+}
+
+function drawTest() {
+  const T = activeTest, [nm, nsh] = TEST_SIZE[T.kind];
+  const head = `<div class="st-kicker">${T.kind === "boss" ? "⚠ Boss Battle" : T.kind === "cp" ? "⚠ Trial" : T.kind === "rev" ? "Revision Quiz" : "⚠ Quest"}${T.attempt > 1 ? ` · Attempt ${T.attempt}` : ""}${T.mock ? ` <span class="pill">mock</span>` : ""}</div>
+    <div class="st-for">${esc(T.title)}</div>`;
+  const closeX = T.locked ? "" : `<button class="x" data-t="close" aria-label="Close">✕</button>`;
+  let body = "";
+  if (T.phase === "intro" || T.phase === "loading") {
+    body = `<h2 class="st-msg">${T.attempt > 1 ? "A retest has started." : "A test has started."}<br>Please answer the questions to proceed further.</h2>
+      <p class="muted">${nm + nsh} questions: ${nm} multiple choice and ${nsh} short written answers. You need <b>${S.settings.passMark}%</b> to pass.${T.locked ? " This window stays open until you pass." : ""}</p>
+      ${T.phase === "loading" ? `<p class="st-wait"><span class="st-spin"></span>Summoning questions…</p>` : `<button class="primary st-go" data-t="begin">Accept</button>`}
+      ${T.locked ? "" : `<p><button class="link" data-t="close">Not now</button></p>`}`;
+  } else if (T.phase === "questions") {
+    body = T.questions.map((q, i) => `<div class="st-q">
+      <div class="st-qhead"><b>Q${i + 1}</b><span class="pill ${q.type === "mcq" ? "blue" : "gold"}">${q.type === "mcq" ? "Multiple choice" : "Short answer"}</span></div>
+      <p class="st-qtext">${esc(q.q)}</p>
+      ${q.type === "mcq"
+        ? `<div class="st-opts">${q.options.map((o, k) => `<label class="st-opt"><input type="radio" name="tq${i}" value="${k}" data-tq="${i}" ${String(T.answers[i]) === String(k) ? "checked" : ""}><span><b>(${"abcd"[k]})</b> ${esc(o)}</span></label>`).join("")}</div>`
+        : `<textarea data-tq="${i}" rows="5" placeholder="Write 2–5 sentences">${esc(T.answers[i] || "")}</textarea>`}
+    </div>`).join("") + `<button class="primary wide" data-t="submit">Submit answers</button>`;
+  } else if (T.phase === "grading") {
+    body = `<p class="st-wait"><span class="st-spin"></span>The System is grading your answers…</p>`;
+  } else if (T.phase === "result") {
+    const btn = T.passed
+      ? `<button class="primary st-go" data-t="pass">${T.kind === "boss" ? "Claim victory" : T.kind === "cp" ? "Break the seal" : T.kind === "rev" ? "Count the revision" : "Complete the subtopic"}</button>`
+      : `<button class="primary st-go" data-t="retest">Begin retest</button>${T.locked ? "" : ` <button class="ghost" data-t="close">Close</button>`}`;
+    body = `<div class="st-score ${T.passed ? "good" : "bad"}"><b>${T.score}%</b><span>${T.passed ? "Test cleared" : `Not enough. You need ${S.settings.passMark}%`}</span></div>
+      ${T.passed ? "" : `<p class="muted center">${T.locked ? "Read the feedback below, then take the retest. It has new questions." : "Read the feedback, then retry or come back later. The subtopic stays rusty until you pass."}</p>`}
+      <div class="center">${btn}</div>
+      ${T.questions.map((q, i) => {
+        const r = T.results[i];
+        if (q.type === "mcq") {
+          const pick = Number(T.answers[i]), ok = pick === q.answer;
+          return `<div class="st-q ${ok ? "ok" : "no"}"><div class="st-qhead"><b>Q${i + 1}</b><span class="pill ${ok ? "green" : "rust"}">${ok ? "✓ Correct" : "✗ Wrong"}</span></div>
+            <p class="st-qtext">${esc(q.q)}</p>
+            <ul class="st-res-opts">${q.options.map((o, k) => `<li class="${k === q.answer ? "right" : k === pick ? "wrong" : ""}"><b>(${"abcd"[k]})</b> ${esc(o)}${k === pick ? " <small>(your answer)</small>" : ""}</li>`).join("")}</ul>
+            <p class="st-fb">${esc(q.explain)}</p></div>`;
+        }
+        return `<div class="st-q ${r.score >= 8 ? "ok" : r.score >= 5 ? "mid" : "no"}"><div class="st-qhead"><b>Q${i + 1}</b><span class="pill ${r.score >= 8 ? "green" : r.score >= 5 ? "gold" : "rust"}">${r.score}/10</span></div>
+          <p class="st-qtext">${esc(q.q)}</p>
+          <p class="st-yours"><small>Your answer</small>${esc(String(T.answers[i] || "").trim() || "(blank)")}</p>
+          <p class="st-fb">${esc(r.feedback || "")}</p>
+          ${q.keyPoints?.length ? `<details><summary>What a full answer covers</summary><ul>${q.keyPoints.map((k) => `<li>${esc(k)}</li>`).join("")}</ul></details>` : ""}</div>`;
+      }).join("")}
+      <div class="center">${btn}</div>`;
+  } else if (T.phase === "error") {
+    body = `<h2 class="st-msg">The System is unreachable.</h2>
+      <p class="muted">${esc(T.error || "")}</p>
+      <p>${T.kind === "rev" ? "Your revision will count without a quiz this time." : "This one will be marked complete without a test."}</p>
+      <button class="primary st-go" data-t="skip">OK</button>`;
+  }
+  // the card is created once (so its pop-in animation plays once); each phase just swaps its contents
+  let card = T.el.querySelector(".st-card");
+  if (!card) { card = document.createElement("div"); card.className = "st-card"; T.el.appendChild(card); }
+  card.innerHTML = `${closeX}${head}${body}`;
+  card.scrollTop = 0;
+}
+
 /* ---------------- titles ---------------- */
 function stats() {
   let topicsDone = 0, cpPassed = 0;
@@ -696,6 +861,49 @@ function showLevelUp(from, to) {
 /* ---------------- actions ---------------- */
 function commit() { syncAutoQuests(); syncHourCoins(); syncTopicCoins(); checkUnlocks(); save(); render(); }
 
+// keep the last few test scores on a subtopic (null = completed without a test because the AI was unreachable)
+function logTest(id, kind, score) {
+  const st = ns(id);
+  (st.tests ||= []).push({ date: todayStr(), kind, score });
+  if (st.tests.length > 10) st.tests.splice(0, st.tests.length - 10);
+  save();
+}
+
+// finishing a subtopic: a locked test, and it's completed only once she passes
+function partTest(id) {
+  const hit = findPart(id);
+  if (!hit || partDone(id)) return;
+  startTest({
+    kind: "sub", locked: true, subject: hit.world.source, items: partTestItems(hit.topic, hit.part),
+    title: hit.topic.single && !hit.part.custom ? `Topic ${hit.topic.num}: ${short(hit.topic.text, 80)}` : short(hit.part.text, 90),
+    onAttempt: (score) => logTest(id, "sub", score),
+    onPass: (score) => {
+      const h = findPart(id); // look it up again: another device may have saved meanwhile
+      if (!h || partDone(id) || partStatus(h.world, h.topic, h.part) === "locked") return;
+      if (score == null) logTest(id, "sub", null);
+      const xp = completePart(h.topic, h.part), t = h.topic;
+      if (topicDone(t)) toast(`Subtopic done (+${fmtXP(xp)} XP). Topic ${t.num} conquered! ⚔`, "xp", 5000);
+      else toast(`Subtopic done! +${fmtXP(xp)} XP`, "xp");
+      commit();
+    },
+  });
+}
+
+function doRevise(id) {
+  const st = ns(id);
+  if (!st.done) return;
+  const again = st.lastRev === todayStr();
+  st.lastRev = todayStr();
+  st.revs = (st.revs || 0) + 1;
+  S.totalRevisions++;
+  const dy = day(todayStr());
+  dy.revised = (dy.revised || 0) + 1;
+  const c = again ? 0 : S.settings.coinsPerRevision;
+  if (c) addPoints(c, `Revised: ${short(findPart(id)?.part.text || "subtopic", 50)}`);
+  toast(`Revised!${c ? ` +${c} 🪙.` : " (Already revised today, so no coins.)"} Next revision in ${RUST_DAYS[Math.min(st.revs, RUST_DAYS.length - 1)]} days.`, "xp");
+  commit();
+}
+
 const actions = {
   nav: (el) => { ui.view = el.dataset.view; ui.node = null; ui.open = null; render(); window.scrollTo(0, 0); },
   "open-world": (el) => { ui.view = "world"; ui.world = el.dataset.id; ui.node = null; ui.open = null; render(); window.scrollTo(0, 0); },
@@ -717,13 +925,12 @@ const actions = {
   },
   "close-panel": () => { ui.node = null; ui.open = null; render(); },
 
+  // a topic with one part: finishing it means passing that part's test
   "complete-topic": (el) => {
     const { node: t, world: w } = NODE_BY_ID[el.dataset.id];
     if (nodeStatus(w, t) === "locked") return toast("This topic is still locked.", "bad");
-    let gained = 0;
-    for (const p of topicParts(t)) if (!partDone(p.id)) gained += completePart(t, p);
-    toast(`Topic conquered! +${fmtXP(gained)} XP`, "xp");
-    commit();
+    const parts = topicParts(t).filter((p) => !partDone(p.id));
+    if (parts.length === 1) partTest(parts[0].id);
   },
   "undo-topic": (el) => {
     if (!confirm("Mark every subtopic of this topic as not done? Their XP will be removed.")) return;
@@ -735,27 +942,19 @@ const actions = {
     if (!hit) return;
     const { part: p, topic: t, world: w } = hit;
     if (partStatus(w, t, p) === "locked") return toast("Clear the earlier checkpoint first.", "bad");
-    if (partDone(p.id)) uncompletePart(p);
-    else {
-      const xp = completePart(t, p);
-      if (topicDone(t)) toast(`Subtopic done (+${fmtXP(xp)} XP). Topic ${t.num} conquered! ⚔`, "xp", 5000);
-      else toast(`Subtopic done! +${fmtXP(xp)} XP`, "xp");
-    }
-    commit();
+    if (partDone(p.id)) { uncompletePart(p); commit(); }
+    else partTest(p.id);
   },
+  // revising needs a passed quiz too (she can close it; the subtopic then stays as it was)
   revise: (el) => {
-    const st = ns(el.dataset.id);
-    if (!st.done) return;
-    const again = st.lastRev === todayStr();
-    st.lastRev = todayStr();
-    st.revs = (st.revs || 0) + 1;
-    S.totalRevisions++;
-    const dy = day(todayStr());
-    dy.revised = (dy.revised || 0) + 1;
-    const c = again ? 0 : S.settings.coinsPerRevision;
-    if (c) addPoints(c, `Revised: ${short(findPart(el.dataset.id)?.part.text || "subtopic", 50)}`);
-    toast(`Revised!${c ? ` +${c} 🪙.` : " (Already revised today, so no coins.)"} Next revision in ${RUST_DAYS[Math.min(st.revs, RUST_DAYS.length - 1)]} days.`, "xp");
-    commit();
+    const id = el.dataset.id, hit = findPart(id);
+    if (!hit || !partDone(id)) return;
+    startTest({
+      kind: "rev", locked: false, subject: hit.world.source, items: partTestItems(hit.topic, hit.part),
+      title: `Revise: ${short(hit.part.text, 80)}`,
+      onAttempt: (score) => logTest(id, "rev", score),
+      onPass: () => doRevise(id),
+    });
   },
   "add-sub": (el) => {
     const input = document.getElementById("sub-input");
@@ -778,17 +977,24 @@ const actions = {
     if (ui.node === hit.part.id) ui.node = hit.topic.id;
     commit();
   },
-  "submit-score": (el) => {
-    const v = Number(document.getElementById("score-input").value);
-    if (!(v >= 0 && v <= 100)) return toast("Enter a score between 0 and 100.", "bad");
-    const st = ns(el.dataset.id);
-    (st.attempts ||= []).push({ date: todayStr(), score: v });
-    if (v >= S.settings.passMark) {
-      st.passed = true; st.score = v;
-      const n = NODE_BY_ID[el.dataset.id].node;
-      toast(n.kind === "boss" ? `🐉 BOSS DEFEATED with ${v}%! +${fmtXP(n.xp)} XP` : `🛡️ Checkpoint cleared with ${v}%! +${fmtXP(n.xp)} XP. New topics unlocked.`, "xp", 6000);
-    } else toast(`${v}%. Not enough this time (need ${S.settings.passMark}%). Revise and try again.`, "bad");
-    commit();
+  // checkpoint (6 MCQ + 4 short on its topics) or boss (9 + 6 on the whole world). Locked until passed.
+  "start-trial": (el) => {
+    const id = el.dataset.id, { node: n, world: w } = NODE_BY_ID[id];
+    if (nodeStatus(w, n) !== "open") return;
+    const topics = w.nodes.filter((x) => x.kind === "topic" && (n.kind === "boss" || x.seg === n.seg));
+    startTest({
+      kind: n.kind === "boss" ? "boss" : "cp", locked: true, subject: w.source, items: topicsTestItems(topics),
+      title: n.kind === "boss" ? `Final Boss of ${w.name}` : `${n.text} of ${w.name}`,
+      onAttempt: (score) => { (ns(id).attempts ||= []).push({ date: todayStr(), score }); save(); },
+      onPass: (score) => {
+        const st = ns(id);
+        if (st.passed) return;
+        st.passed = true; st.score = score;
+        if (score == null) st.attempts = [...(st.attempts || []), { date: todayStr(), score: null }];
+        toast(n.kind === "boss" ? `🐉 BOSS DEFEATED${score != null ? ` with ${score}%` : ""}! +${fmtXP(n.xp)} XP` : `🛡️ Checkpoint cleared${score != null ? ` with ${score}%` : ""}! +${fmtXP(n.xp)} XP. New topics unlocked.`, "xp", 6000);
+        commit();
+      },
+    });
   },
 
   "pomo-main": () => {
@@ -1088,6 +1294,13 @@ function revisionInfo(id, s) {
   return `<div class="kv"><span>Completed</span><b>${niceDate(st.doneDate)}</b><span>Revisions</span><b>${st.revs || 0}</b><span>Next revision</span><b>${niceDate(due)}${s === "rusty" ? " (overdue)" : ` (in ${diffDays(todayStr(), due)} days)`}</b></div>`;
 }
 
+function testInfo(id) {
+  const tests = S.nodes[id]?.tests || [];
+  if (!tests.length) return "";
+  const pm = S.settings.passMark;
+  return `<h3>Tests</h3><ul class="attempts">${tests.slice().reverse().slice(0, 5).map((a) => `<li><span>${niceDate(a.date)} · ${a.kind === "rev" ? "revision" : "completion"}</span><b class="${a.score == null || a.score >= pm ? "good" : "bad"}">${a.score == null ? "no test" : `${a.score}%`}</b></li>`).join("")}</ul>`;
+}
+
 function renderPartPanel(w, t, p) {
   const s = partStatus(w, t, p), worth = partWorth(t, p);
   const prevCp = w.nodes.find((x) => x.kind !== "topic" && x.seg === t.seg - 1);
@@ -1100,9 +1313,11 @@ function renderPartPanel(w, t, p) {
     ${s === "rusty" ? `<p class="warn">This subtopic has gone rusty. It only gives ${RUST_KEEP * 100}% of its XP until you revise it.</p>` : ""}
     ${revisionInfo(p.id, s)}
     <div class="p-actions">
-      ${s === "open" ? `<button class="primary" data-action="toggle-part" data-id="${p.id}">⚔ Mark subtopic complete (+${fmtXP(worth)} XP)</button>` : ""}
-      ${partDone(p.id) ? `<button class="primary" data-action="revise" data-id="${p.id}">📖 I revised this today</button>` : ""}
+      ${s === "open" ? `<button class="primary" data-action="toggle-part" data-id="${p.id}">⚔ Take the test to complete (+${fmtXP(worth)} XP)</button>` : ""}
+      ${partDone(p.id) ? `<button class="primary" data-action="revise" data-id="${p.id}">📖 Revise: take a quiz</button>` : ""}
     </div>
+    ${s === "open" ? `<p class="muted small">5 questions written and graded by AI. You need ${S.settings.passMark}% to pass.</p>` : ""}
+    ${testInfo(p.id)}
     <p class="undo">${partDone(p.id) ? `<button class="link" data-action="toggle-part" data-id="${p.id}">Undo completion</button>` : ""}
       ${p.custom ? `<button class="link" data-action="del-sub" data-id="${p.id}">Remove this subtopic</button>` : ""}</p>`;
 }
@@ -1126,9 +1341,12 @@ function renderPanel(w, n) {
       ${rustyN ? `<p class="warn">${single ? "This topic has" : `${rustyN} subtopic(s) have`} gone rusty. Rusty parts only give ${RUST_KEEP * 100}% of their XP until revised.</p>` : ""}
       ${single ? revisionInfo(parts[0].id, partStatus(w, n, parts[0])) : ""}
       <div class="p-actions">
-        ${s === "open" ? `<button class="primary" data-action="complete-topic" data-id="${n.id}">⚔ Mark ${single ? "topic" : "all subtopics"} complete (+${fmtXP(remaining)} XP)</button>` : ""}
-        ${single && partDone(parts[0].id) ? `<button class="primary" data-action="revise" data-id="${parts[0].id}">📖 I revised this today</button>` : ""}
+        ${s === "open" && single ? `<button class="primary" data-action="complete-topic" data-id="${n.id}">⚔ Take the test to complete (+${fmtXP(remaining)} XP)</button>` : ""}
+        ${single && partDone(parts[0].id) ? `<button class="primary" data-action="revise" data-id="${parts[0].id}">📖 Revise: take a quiz</button>` : ""}
       </div>
+      ${s === "open" && single ? `<p class="muted small">5 questions written and graded by AI. You need ${S.settings.passMark}% to pass.</p>` : ""}
+      ${s === "open" && !single ? `<p class="muted small">Tap a subtopic to finish it. Each one has its own 5-question test.</p>` : ""}
+      ${single ? testInfo(parts[0].id) : ""}
       ${single ? `${s !== "locked" ? `<h3>Split it up</h3><p class="muted small">Add your own subtopics. The topic's remaining XP is shared equally between everything not yet done.</p>${addRow}` : ""}` : `
       <h3>Subtopics</h3>
       <p class="muted small">Each subtopic locks in an equal share of the topic's remaining XP when you finish it. Adding your own re-splits only what's left.</p>
@@ -1154,11 +1372,10 @@ function renderPanel(w, n) {
     <ul class="covers">${covered.map((x) => `<li class="${topicDone(x) ? "done" : ""}">${topicDone(x) ? "✓" : "○"} ${esc(short(x.text, 90))}</li>`).join("")}</ul>
     ${s === "locked" ? `<p class="muted">Clear the earlier checkpoint first.</p>` : ""}
     ${s === "sealed" ? `<p class="muted">Finish every topic above to break the seal.</p>` : ""}
-    ${s === "open" ? `<p>Take a test on these topics, using PYQs or a sectional mock. Enter your score below. You need <b>${S.settings.passMark}%</b> to pass.</p>
-      <p class="muted small">AI-generated tests from your PDFs are coming in the next version.</p>
-      <div class="row"><input id="score-input" type="number" min="0" max="100" placeholder="Score %" data-enter="submit-score" data-id="${n.id}"><button class="primary" data-action="submit-score" data-id="${n.id}">Submit score</button></div>` : ""}
-    ${st.passed ? `<p class="good">Cleared with ${st.score}%.</p>` : ""}
-    ${attempts.length ? `<h3>Attempts</h3><ul class="attempts">${attempts.map((a) => `<li><span>${niceDate(a.date)}</span><b class="${a.score >= S.settings.passMark ? "good" : "bad"}">${a.score}%</b></li>`).join("")}</ul>` : ""}`;
+    ${s === "open" ? `<p>${n.kind === "boss" ? `Face the boss: <b>${TEST_SIZE.boss[0] + TEST_SIZE.boss[1]} hard questions</b> on the whole world` : `A trial of <b>${TEST_SIZE.cp[0] + TEST_SIZE.cp[1]} questions</b> on the topics above`}, written and graded by AI. You need <b>${S.settings.passMark}%</b> to pass, and the test stays open until you do.</p>
+      <button class="primary" data-action="start-trial" data-id="${n.id}">${n.kind === "boss" ? "🐉 Challenge the boss" : "🛡️ Begin the trial"}</button>` : ""}
+    ${st.passed ? `<p class="good">${st.score != null ? `Cleared with ${st.score}%.` : "Cleared."}</p>` : ""}
+    ${attempts.length ? `<h3>Attempts</h3><ul class="attempts">${attempts.map((a) => `<li><span>${niceDate(a.date)}</span><b class="${a.score == null || a.score >= S.settings.passMark ? "good" : "bad"}">${a.score == null ? "no test" : `${a.score}%`}</b></li>`).join("")}</ul>` : ""}`;
 }
 
 /* ---- quests ---- */
@@ -1321,7 +1538,7 @@ function renderSettings() {
         <label>Short break (minutes)<input type="number" min="1" max="60" data-bind="set:shortMin" value="${s.shortMin}"></label>
         <label>Long break (minutes)<input type="number" min="1" max="120" data-bind="set:longMin" value="${s.longMin}"></label>
         <label>Long break after every … focus sessions<input type="number" min="1" max="12" data-bind="set:longEvery" value="${s.longEvery}"></label>
-        <label>Checkpoint pass mark (%)<input type="number" min="0" max="100" data-bind="set:passMark" value="${s.passMark}"></label>
+        <label>Test pass mark (%)<input type="number" min="0" max="100" data-bind="set:passMark" value="${s.passMark}"></label>
         <label>Rest days per month<input type="number" min="0" max="31" data-bind="set:restPerMonth" value="${s.restPerMonth}"></label>
       </div>
     </div>

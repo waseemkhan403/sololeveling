@@ -5,5 +5,8 @@
   "description": "Gamified UPSC study tracker: level 1 to 100 across the syllabus.",
   "scripts": {
     "start": "node server.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.16.0"
   }
 }

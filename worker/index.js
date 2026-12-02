@@ -12,6 +12,9 @@
 //   POST /api/push/unsubscribe  <- { endpoint }       (auth)
 // A cron trigger runs every minute: if the saved Pomodoro phase has ended, every subscribed device gets
 // an (empty) push, and the service worker shows the notification. VAPID_JWK is a Worker secret.
+//
+// AI tests (auth): POST /api/test/new and /api/test/grade, see ai-test.mjs. ANTHROPIC_API_KEY is a Worker secret.
+import { handleTest } from "./ai-test.mjs";
 
 const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS saves (id TEXT PRIMARY KEY, rev INTEGER NOT NULL, data TEXT NOT NULL, updated TEXT NOT NULL)",
@@ -180,12 +183,27 @@ async function handleApi(req, env) {
   return json({ error: "method not allowed" }, 405);
 }
 
+// AI tests (see ai-test.mjs). Needs the passphrase like the save API, so nobody else can spend the API credit.
+async function handleTestApi(req, env, path) {
+  if (!env.APP_KEY) return json({ error: "APP_KEY secret is not set on the Worker" }, 500);
+  if (!(await sameSecret(req.headers.get("Authorization") || "", `Bearer ${env.APP_KEY}`))) return json({ error: "unauthorized" }, 401);
+  if (req.method !== "POST") return json({ error: "method not allowed" }, 405);
+  const text = await req.text();
+  if (text.length > 100_000) return json({ error: "request too large" }, 413);
+  let body;
+  try { body = JSON.parse(text); } catch { return json({ error: "invalid JSON" }, 400); }
+  const r = await handleTest(path, body, env);
+  return json(r.body, r.status);
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (url.pathname === "/api/state") return handleApi(req, env);
     const push = url.pathname.match(/^\/api\/push\/(key|message|subscribe|unsubscribe)$/);
     if (push) return handlePush(req, env, push[1]);
+    const test = url.pathname.match(/^\/api\/test\/(new|grade)$/);
+    if (test) return handleTestApi(req, env, test[1]);
     if (url.pathname.startsWith("/api/")) return json({ error: "not found" }, 404);
     return env.ASSETS.fetch(req);
   },

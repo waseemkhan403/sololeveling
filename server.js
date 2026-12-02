@@ -58,6 +58,24 @@ function saveState(body) {
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
 
+  // AI tests: real Claude calls if ANTHROPIC_API_KEY is set in the environment, otherwise mock questions.
+  const test = url.pathname.match(/^\/api\/test\/(new|grade)$/);
+  if (test && req.method === "POST") {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", async () => {
+      let out;
+      try {
+        const { handleTest } = await import("./worker/ai-test.mjs");
+        const key = process.env.ANTHROPIC_API_KEY;
+        out = await handleTest(test[1], JSON.parse(body), { ANTHROPIC_API_KEY: key, AI_MOCK: key ? process.env.AI_MOCK : "1" });
+      } catch (e) { out = { status: 400, body: { error: String(e.message) } }; }
+      res.writeHead(out.status, { "Content-Type": TYPES[".json"], "Cache-Control": "no-store" });
+      res.end(JSON.stringify(out.body));
+    });
+    return;
+  }
+
   if (url.pathname === "/api/state") {
     if (req.method === "GET") {
       res.writeHead(200, { "Content-Type": TYPES[".json"], "Cache-Control": "no-store" });

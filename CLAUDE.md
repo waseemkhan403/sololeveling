@@ -51,7 +51,17 @@ These are the user's own decisions. Don't re-argue them or quietly change them. 
   - The title is "Pomodoro Timer". There are no emoji on the title or on the Rain/Stream buttons.
   - "⚙ Timer settings" opens the length settings inline. They're also in Settings → Rules.
 - **Daily quests**, decided 2026-12-02: Study 4 hours, Revise one subtopic, and Practice drawing.
-- **Checkpoints** after every few topics, and a **final boss** per world. Passing needs a test score ≥ pass mark (**80%**, decided 2026-12-02). For now the score is typed in by hand. The plan is AI-generated tests later (see Roadmap).
+- **Checkpoints** after every few topics, and a **final boss** per world. Passing needs a test score ≥ pass mark (**80%**, decided 2026-12-02).
+- **AI tests ("The System")**, decided 2026-12-02. Claude writes and grades every test. There is no hand-typed score any more.
+  - Model: **Claude Haiku 5.5** (`claude-haiku-5-5`, effort `low`), chosen to make the $4.99 credit last (≈ 1–2 tenths of a cent per test).
+  - Questions come from Claude's own knowledge of the official syllabus text, not from her PDFs.
+  - **Finishing a subtopic** (official or her own): a pop-up says "A test has started. Please answer the questions to proceed further." 3 MCQ + 2 short written answers, each worth 20%. MCQs are marked in the browser; written answers are graded 0–10 by Claude with feedback. **Locked until passed**: a fail shows feedback, then a retest with fresh questions.
+  - **Checkpoint**: 6 MCQ + 4 short on its topics. **Boss**: 9 MCQ + 6 short on the whole world, harder. Both locked until passed.
+  - **Revision**: the same 3 + 2 test, but she can close it. The revision (and its coins) counts only on a pass.
+  - Topics with several subtopics have **no "mark all complete"** button; each subtopic gets its own test.
+  - The open test lives only in that tab: **reloading escapes it** (the user's choice).
+  - **If the AI can't be reached** (no key, no credit, offline), the item is marked complete without a test (logged as score `null`, "no test").
+  - Scores are kept on `S.nodes[subtopic].tests` (last 10) and `S.nodes[cp].attempts`.
 - **Level-ups** show a full-screen celebration pop-up (`showLevelUp` in `app.js`). Reaching **level 2** also shows the user's "You have acquired the qualifications to be a Player" notification image (`public/img/level2.jpg`) with an "Accept" button.
 - **Titles**: rank titles by level, one conquest title per world, and feat titles. One title can be equipped.
 - **No streaks.** Missed quests cost coins instead (see above). Rest days can be booked (default 4 a month).
@@ -83,10 +93,14 @@ These are the user's own decisions. Don't re-argue them or quietly change them. 
   - `PUT /api/state` sends `{rev, state}` and gets back `200 {rev}`, or `409 {rev, state}` if another device saved first. The client then adopts the newer copy.
   - The client also reloads from the server when the window regains focus, and keeps a localStorage backup under `sq-backup`.
 - `worker/index.js`: Cloudflare Worker. It serves `public/` through the ASSETS binding, stores the save in D1 (`DB` → `sololeveling-db`, tables `saves` and `backups`, with 30 daily backups), and creates the schema itself. Every `/api` call needs `Authorization: Bearer <APP_KEY>`. `APP_KEY` is a Worker secret (the password). The client asks for it once per device and stores it in localStorage under `sq-key`.
+- `worker/ai-test.mjs`: the AI tests, shared by the Worker and `server.js`. It uses the official `@anthropic-ai/sdk` (bundled by wrangler).
+  - `POST /api/test/new` and `POST /api/test/grade` need the password like the save API.
+  - Mock mode (fake questions, no API spend): Worker var `AI_MOCK=1` (e.g. `npx wrangler@4 dev --var AI_MOCK:1`). `server.js` mocks automatically when `ANTHROPIC_API_KEY` isn't set in its environment.
 - `server.js` plus `start.bat` (`npm start`): local Node server for testing at http://localhost:3000. It has no password and saves to `data/save.json` with backups in `data/backups/`.
 - `wrangler.jsonc`: Worker config. Keep `name`, the D1 id, `"workers_dev": true`, and the every-minute cron trigger.
 - Worker secrets:
   - `APP_KEY`: the password.
+  - `ANTHROPIC_API_KEY`: the Claude API key for AI tests. The user sets it with `npx wrangler secret put ANTHROPIC_API_KEY`. It must never reach the browser or the chat.
   - `VAPID_JWK`: the push signing key, as a P-256 private JWK in JSON. Its local copy is in `.dev.vars`, wrapped in single quotes. Never commit it.
 - D1 tables: `saves`, `backups`, `push_subs`, `push_sent`, `push_msg`.
 - No Cloudflare Access or Zero Trust: the password is the login.
@@ -103,5 +117,5 @@ These are the user's own decisions. Don't re-argue them or quietly change them. 
 - Free tier only. The only planned paid item is the Claude API for AI tests, and the user cares about its cost.
 
 ## Roadmap
-1. AI checkpoint tests: she uploads study PDFs, and the Claude API generates questions for a checkpoint or boss. The API key must stay a Worker secret and never reach the browser. Keep cost low: pick a cheap model, cache, and generate only on request.
+1. Maybe later: base AI tests on her uploaded study PDFs (much higher cost per test, so ask first).
 2. Later tuning of the point economy by the user.
