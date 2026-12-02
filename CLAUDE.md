@@ -43,10 +43,14 @@ These are the user's own decisions. Don't re-argue them or quietly change them. 
     - Wikimedia Commons "Rain against the window.ogg" by cori (public domain).
     - "433589 jackthemurray stream-river-water-up-close.wav" by jackthemurray (CC0).
 - **Push alerts** when a focus session or break ends, decided 2026-12-02. She has an **Android tablet** (not an iPad) and a laptop.
-  - She turns them on per device with "Alert me when a session ends".
+  - **Alerts are always on.** There's no on/off toggle. The site asks for notification permission when it opens, or on her first tap if the browser requires that, then subscribes the device silently.
   - A cron trigger in the Worker runs every minute. If the saved `S.pomo` phase has ended, it sends an empty web push (VAPID) to every subscribed device.
   - `public/sw.js` then fetches the message text from `/api/push/message` and shows the notification.
   - Alerts arrive up to about 1 minute late. They work only on the live site.
+- **Pomodoro card UI:**
+  - The title is "Pomodoro Timer". There are no emoji on the title or on the Rain/Stream buttons.
+  - "⚙ Timer settings" opens the length settings inline. They're also in Settings → Rules.
+- **Daily quests**, decided 2026-12-02: Study 4 hours, Revise one subtopic, and Practice drawing.
 - **Checkpoints** after every few topics, and a **final boss** per world. Passing needs a test score ≥ pass mark (**80%**, decided 2026-12-02). For now the score is typed in by hand. The plan is AI-generated tests later (see Roadmap).
 - **Level-ups** show a full-screen celebration pop-up (`showLevelUp` in `app.js`). Reaching **level 2** also shows the user's "You have acquired the qualifications to be a Player" notification image (`public/img/level2.jpg`) with an "Accept" button.
 - **Titles**: rank titles by level, one conquest title per world, and feat titles. One title can be equipped.
@@ -66,7 +70,7 @@ These are the user's own decisions. Don't re-argue them or quietly change them. 
   - her own subtopic `<topic>~<random>`
   - checkpoint `<world>-cp<n>` and boss `<world>-boss`
 
-  Inserting, removing or reordering topics or subtopics would put her saved progress on the wrong items. Only append, or add new worlds. Anything else needs a migration in `migrate()` in `app.js`. The save is currently `version: 4`. Older saves are migrated automatically.
+  Inserting, removing or reordering topics or subtopics would put her saved progress on the wrong items. Only append, or add new worlds. Anything else needs a migration in `migrate()` in `app.js`. The save is currently `version: 5`. Older saves are migrated automatically.
 
 ## Architecture
 - `public/`: static app, plain JS with no build step and no framework.

@@ -472,3 +472,7 @@ button.primary.stop { background: linear-gradient(180deg, #8a2f2f, #5e1d1d); bor
 #noise-vol { width: 140px; accent-color: var(--gold); padding: 0; }
 .push-row button.on { color: var(--gold2); border-color: #7a5d22; }
 @media (pointer: coarse) { #noise-vol { width: 180px; height: 32px; } }
+.card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+.card-head .link { font-size: .9rem; }
+.pomo-form { margin: .4rem 0 1rem; padding: .9rem; border: 1px solid var(--line); border-radius: 10px; background: #0003; }
+.pomo-form p { grid-column: 1 / -1; margin: 0; }
