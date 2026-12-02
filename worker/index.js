@@ -96,7 +96,7 @@ async function checkPomodoro(env) {
   let title, body;
   if (p.phase === "focus") {
     const long = (p.done || 0) + 1 >= (st.longEvery || 4);
-    title = "🍅 Focus session complete!";
+    title = "👒 Focus session complete!";
     body = `Time for a ${long ? st.longMin || 15 : st.shortMin || 5}-minute ${long ? "long break. You earned it" : "break"}.`;
   } else {
     title = "☕ Break's over";

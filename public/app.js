@@ -498,7 +498,7 @@ function pomoFinish() {
     const done = (p.done || 0) + 1;
     const next = done >= S.settings.longEvery ? "long" : "short";
     S.pomo = { phase: next, running: false, done };
-    pomoAlert("🍅 Focus session complete!", `${mins} minutes logged. Time for a ${breakMins(next)}-minute ${next === "long" ? "long break. You earned it" : "break"}.`, next);
+    pomoAlert("👒 Focus session complete!", `${mins} minutes logged. Time for a ${breakMins(next)}-minute ${next === "long" ? "long break. You earned it" : "break"}.`, next);
   } else {
     S.pomo = { phase: "focus", running: false, done: p.phase === "long" ? 0 : p.done || 0 };
     pomoAlert(`${POMO[p.phase].icon} Break's over`, `Ready for the next ${S.settings.focusMin}-minute focus session?`, "focus");
