@@ -1,13 +1,15 @@
 // AI tests ("The System"): Claude writes the questions and grades the written answers.
 // Shared by worker/index.js (live site) and server.js (local test server).
 //
-//   POST /api/test/new    <- { kind, subject, items: [text], avoid: [question text] }
+//   POST /api/test/new    <- { kind, exam, subject, items: [text], avoid: [question text] }
 //                         -> { questions: [ {type:"mcq", q, options[4], answer, explain} | {type:"short", q, keyPoints[]} ] }
-//   POST /api/test/grade  <- { subject, items: [ {q, keyPoints[], answer} ] }   (short answers only; MCQs are marked in the browser)
+//   POST /api/test/grade  <- { exam, subject, items: [ {q, keyPoints[], answer} ] }   (written answers only; MCQs are marked in the browser)
 //                         -> { results: [ {score 0-10, feedback} ] }
 //
-// kind: "sub" (finish a subtopic) and "rev" (revise one): 3 MCQ + 2 short
-//       "cp" (checkpoint): 6 MCQ + 4 short       "boss": 9 MCQ + 6 short, harder
+// exam "prelims": kind "sub" (finish a subtopic) and "rev" (revise one): 3 MCQ + 2 short
+//                 "cp" (checkpoint): 6 MCQ + 4 short       "boss": 9 MCQ + 6 short, harder
+// exam "mains" (Mains GS/Essay/English and Anthropology): descriptive answers only, no word limit,
+//                 modelled on the last 10 years of Mains PYQs. sub/rev: 2, cp: 3, boss: 5
 //
 // Model: Claude Haiku 5.5 (the user's choice, to make the $4.99 credit last). The API key is the Worker
 // secret ANTHROPIC_API_KEY and never reaches the browser. With AI_MOCK=1 (or, locally, no key at all) the
@@ -15,9 +17,13 @@
 import Anthropic from "@anthropic-ai/sdk";
 
 const MODEL = "claude-haiku-5-5";
-export const TEST_SIZE = { sub: [3, 2], rev: [3, 2], cp: [6, 4], boss: [9, 6] };
+export const TEST_SIZE = {
+  prelims: { sub: [3, 2], rev: [3, 2], cp: [6, 4], boss: [9, 6] }, // [MCQs, written answers]
+  mains: { sub: [0, 2], rev: [0, 2], cp: [0, 3], boss: [0, 5] },
+};
+const examOf = (body) => (body?.exam === "mains" ? "mains" : "prelims");
 const MAX_ITEMS_CHARS = 14000; // caps what one request can send to the model
-const MAX_ANSWER_CHARS = 4000;
+const MAX_ANSWER_CHARS = { prelims: 4000, mains: 12000 };
 
 const QUESTIONS_SCHEMA = {
   type: "object",
@@ -80,6 +86,25 @@ Rules:
 - Only use facts you are confident about. Avoid questions that depend on events after your knowledge, exact recent statistics, or anything disputed.
 - Write in clear Indian English. No markdown in the text.`;
 
+const GEN_SYSTEM_MAINS = `You are the examiner inside a study app for a UPSC Civil Services (CSE) aspirant. Her optional subject is Anthropology.
+You write descriptive (Mains-style) questions on a piece of the official UPSC syllabus she has just studied.
+
+Rules:
+- Every question must test the syllabus text you are given.
+- Take reference from UPSC Civil Services Mains previous year questions (PYQs) of the last 10 years for this paper: follow how UPSC frames questions on this part of the syllabus, its directive words (discuss, critically examine, analyse, comment, elucidate, explain) and its recurring themes. You may adapt a PYQ theme, but never claim a question is an actual PYQ or give a year.
+- No word limit: do not mention word counts or marks in the question.
+- "keyPoints" lists 4-6 points a strong answer should cover (content, examples, analysis, a balanced conclusion); these are the grading rubric.
+- Only use facts you are confident about. Avoid questions that depend on events after your knowledge or on exact recent statistics.
+- Write in clear Indian English. No markdown in the text.`;
+
+const GRADE_SYSTEM_MAINS = `You grade descriptive UPSC Civil Services Mains answers for an aspirant in a study app. There is no word limit.
+For each answer give an integer score from 0 to 10 and 2-4 sentences of feedback addressed to her ("you").
+- Judge it the way a UPSC Mains examiner would: relevance to the directive word, coverage of the key points, accuracy, examples, analysis, and structure (introduction, body, conclusion). Use the key points as the rubric.
+- A good, accurate answer that covers most key points with sound structure deserves 7-10. Do not reward length for its own sake.
+- Factual errors cost marks. A blank or off-topic answer scores 0.
+- Feedback: say what was good, then the most important things to add or fix. Be encouraging but honest.
+- Return one result per answer, in the same order.`;
+
 const GRADE_SYSTEM = `You grade short written answers for a UPSC Civil Services aspirant in a study app.
 For each answer give an integer score from 0 to 10 and 1-3 sentences of feedback addressed to her ("you").
 - Judge it as a short answer (2-5 sentences expected), not a full Mains essay. Use the key points as the rubric: covering most of them correctly with no major errors deserves 8-10.
@@ -122,27 +147,33 @@ async function callJson(env, system, user, schema, maxTokens) {
 }
 
 async function newTest(env, body) {
-  const kind = TEST_SIZE[body?.kind] ? body.kind : "sub";
-  const [nMcq, nShort] = TEST_SIZE[kind];
+  const exam = examOf(body);
+  const kind = TEST_SIZE[exam][body?.kind] ? body.kind : "sub";
+  const [nMcq, nShort] = TEST_SIZE[exam][kind];
   const items = itemsText(body?.items);
   if (!items) return { status: 400, body: { error: "nothing to test" } };
-  if (isMock(env)) return { status: 200, body: { questions: mockQuestions(kind, body.items), mock: true } };
+  if (isMock(env)) return { status: 200, body: { questions: mockQuestions(exam, kind, body.items), mock: true } };
 
   const scope = {
     sub: "She has just finished studying this subtopic. Test only this subtopic.",
     rev: "She is revising this subtopic she studied earlier. Test only this subtopic, mixing core ideas with details that are easy to forget.",
     cp: "This is a checkpoint test covering all the topics below. Spread the questions across them.",
-    boss: "This is the final boss test for the whole subject. Spread the questions across all the topics below and make them harder than usual: combine ideas, use tricky statement-based MCQs.",
+    boss: exam === "mains"
+      ? "This is the final boss test for the whole paper. Spread the questions across all the topics below and make them harder than usual: questions that link several topics and need analysis."
+      : "This is the final boss test for the whole subject. Spread the questions across all the topics below and make them harder than usual: combine ideas, use tricky statement-based MCQs.",
   }[kind];
   const avoid = (body?.avoid || []).slice(0, 30).map((q) => `- ${clip(q, 300)}`).join("\n");
+  const ask = exam === "mains"
+    ? `Write exactly ${nShort} descriptive Mains questions (put them in "short"; leave "mcq" empty).`
+    : `Write exactly ${nMcq} MCQs and exactly ${nShort} short-answer questions.`;
   const user = `Subject: ${clip(body?.subject, 400)}
 ${scope}
 
 Official syllabus text:
 ${items}
-Write exactly ${nMcq} MCQs and exactly ${nShort} short-answer questions.${avoid ? `\n\nShe has already seen these questions. Ask different ones:\n${avoid}` : ""}`;
+${ask}${avoid ? `\n\nShe has already seen these questions. Ask different ones:\n${avoid}` : ""}`;
 
-  const out = await callJson(env, GEN_SYSTEM, user, QUESTIONS_SCHEMA, 6000 + 900 * (nMcq + nShort));
+  const out = await callJson(env, exam === "mains" ? GEN_SYSTEM_MAINS : GEN_SYSTEM, user, QUESTIONS_SCHEMA, 6000 + 900 * (nMcq + nShort));
   const mcq = (out.mcq || []).filter((m) => m.options?.length === 4 && m.answer >= 0 && m.answer < 4).slice(0, nMcq).map(shuffleOptions);
   const short = (out.short || []).filter((s) => s.q).slice(0, nShort);
   if (mcq.length < nMcq || short.length < nShort) throw new Error("the model returned too few questions");
@@ -157,12 +188,13 @@ async function grade(env, body) {
   if (!items.length) return { status: 400, body: { error: "nothing to grade" } };
   if (isMock(env)) return { status: 200, body: { results: items.map(mockGrade), mock: true } };
 
+  const exam = examOf(body);
   const user = `Subject: ${clip(body?.subject, 400)}
 
 ${items.map((it, i) => `Question ${i + 1}: ${clip(it.q, 1500)}
 Key points: ${(it.keyPoints || []).map((k) => clip(k, 400)).join("; ")}
-Her answer: ${clip(it.answer, MAX_ANSWER_CHARS).trim() || "(blank)"}`).join("\n\n")}`;
-  const out = await callJson(env, GRADE_SYSTEM, user, GRADES_SCHEMA, 4000 + 400 * items.length);
+Her answer: ${clip(it.answer, MAX_ANSWER_CHARS[exam]).trim() || "(blank)"}`).join("\n\n")}`;
+  const out = await callJson(env, exam === "mains" ? GRADE_SYSTEM_MAINS : GRADE_SYSTEM, user, GRADES_SCHEMA, 4000 + 500 * items.length);
   const results = items.map((it, i) => {
     const r = out.results?.[i];
     if (!r) throw new Error("the model skipped an answer");
@@ -173,8 +205,8 @@ Her answer: ${clip(it.answer, MAX_ANSWER_CHARS).trim() || "(blank)"}`).join("\n\
 
 /* ---------------- mock mode (no API spend) ---------------- */
 const isMock = (env) => env.AI_MOCK === "1" || env.AI_MOCK === "true";
-function mockQuestions(kind, items) {
-  const [nMcq, nShort] = TEST_SIZE[kind];
+function mockQuestions(exam, kind, items) {
+  const [nMcq, nShort] = TEST_SIZE[exam][kind];
   const topic = (i) => clip(items[i % items.length], 60);
   const mcq = Array.from({ length: nMcq }, (_, i) => shuffleOptions({
     type: "mcq",

@@ -57,6 +57,7 @@ These are the user's own decisions. Don't re-argue them or quietly change them. 
   - Questions come from Claude's own knowledge of the official syllabus text, not from her PDFs.
   - **Finishing a subtopic** (official or her own): a pop-up says "A test has started. Please answer the questions to proceed further." 3 MCQ + 2 short written answers, each worth 20%. MCQs are marked in the browser; written answers are graded 0–10 by Claude with feedback. **Locked until passed**: a fail shows feedback, then a retest with fresh questions.
   - **Checkpoint**: 6 MCQ + 4 short on its topics. **Boss**: 9 MCQ + 6 short on the whole world, harder. Both locked until passed.
+  - **Mains worlds** (Essay, English, GS I–IV, and both Anthropology papers), decided 2026-12-02: descriptive answers only, with **no word limit**. Subtopic tests and revisions have 2, checkpoints 3, and bosses 5. Claude is told to take reference from the **last 10 years of UPSC Mains PYQs** (framing, directive words, themes) without claiming a question is a real PYQ. The answer box says "Write your answer." The sizes above (MCQ + short, "Write 2–5 sentences") apply to **Prelims** only.
   - **Revision**: the same 3 + 2 test, but she can close it. The revision (and its coins) counts only on a pass.
   - Topics with several subtopics have **no "mark all complete"** button; each subtopic gets its own test.
   - The open test lives only in that tab: **reloading escapes it** (the user's choice).

@@ -615,7 +615,13 @@ document.addEventListener("pointerdown", () => { if (pushSupported() && Notifica
    - checkpoint: 6 MCQ + 4 short on its topics; boss: 9 MCQ + 6 short on the whole world, harder. Both locked.
    The open test lives only in this tab, so reloading the page drops it (the user's choice).
    If the AI can't be reached (no key, no credit, offline) the item is marked complete without a test. */
-const TEST_SIZE = { sub: [3, 2], rev: [3, 2], cp: [6, 4], boss: [9, 6] };
+// [MCQs, written answers]. Mains worlds (GS, Essay, English, Anthropology) get descriptive answers only.
+const TEST_SIZE = {
+  prelims: { sub: [3, 2], rev: [3, 2], cp: [6, 4], boss: [9, 6] },
+  mains: { sub: [0, 2], rev: [0, 2], cp: [0, 3], boss: [0, 5] },
+};
+const examOf = (w) => (w.sagaId === "prelims" ? "prelims" : "mains");
+const testCount = (w, kind) => TEST_SIZE[examOf(w)][kind].reduce((a, b) => a + b, 0);
 let activeTest = null;
 
 async function testApi(path, body) {
@@ -655,7 +661,7 @@ function newAttempt() {
   T.attempt++;
   Object.assign(T, { phase: "intro", questions: null, answers: {}, results: null, error: null, ready: false });
   drawTest();
-  T.loading = testApi("new", { kind: T.kind, subject: T.subject, items: T.items, avoid: T.seen })
+  T.loading = testApi("new", { kind: T.kind, exam: T.exam, subject: T.subject, items: T.items, avoid: T.seen })
     .then((d) => {
       if (activeTest !== T) return;
       T.questions = d.questions; T.mock = !!d.mock; T.ready = true;
@@ -683,7 +689,7 @@ async function submitTest() {
   qs.forEach((q, i) => { if (q.type === "short" && !results[i] && !toGrade.some((g) => g.i === i)) results[i] = { score: 0, feedback: "No answer was written." }; });
   try {
     if (toGrade.length) {
-      const d = await testApi("grade", { subject: T.subject, items: toGrade.map(({ q, i }) => ({ q: q.q, keyPoints: q.keyPoints, answer: T.answers[i] })) });
+      const d = await testApi("grade", { exam: T.exam, subject: T.subject, items: toGrade.map(({ q, i }) => ({ q: q.q, keyPoints: q.keyPoints, answer: T.answers[i] })) });
       toGrade.forEach(({ i }, k) => (results[i] = d.results[k]));
     }
   } catch (e) {
@@ -716,23 +722,23 @@ function onTestClick(e) {
 }
 
 function drawTest() {
-  const T = activeTest, [nm, nsh] = TEST_SIZE[T.kind];
+  const T = activeTest, [nm, nsh] = TEST_SIZE[T.exam][T.kind], mains = T.exam === "mains";
   const head = `<div class="st-kicker">${T.kind === "boss" ? "⚠ Boss Battle" : T.kind === "cp" ? "⚠ Trial" : T.kind === "rev" ? "Revision Quiz" : "⚠ Quest"}${T.attempt > 1 ? ` · Attempt ${T.attempt}` : ""}${T.mock ? ` <span class="pill">mock</span>` : ""}</div>
     <div class="st-for">${esc(T.title)}</div>`;
   const closeX = T.locked ? "" : `<button class="x" data-t="close" aria-label="Close">✕</button>`;
   let body = "";
   if (T.phase === "intro" || T.phase === "loading") {
     body = `<h2 class="st-msg">${T.attempt > 1 ? "A retest has started." : "A test has started."}<br>Please answer the questions to proceed further.</h2>
-      <p class="muted">${nm + nsh} questions: ${nm} multiple choice and ${nsh} short written answers. You need <b>${S.settings.passMark}%</b> to pass.${T.locked ? " This window stays open until you pass." : ""}</p>
+      <p class="muted">${mains ? `${nsh} descriptive Mains questions, no word limit.` : `${nm + nsh} questions: ${nm} multiple choice and ${nsh} short written answers.`} You need <b>${S.settings.passMark}%</b> to pass.${T.locked ? " This window stays open until you pass." : ""}</p>
       ${T.phase === "loading" ? `<p class="st-wait"><span class="st-spin"></span>Summoning questions…</p>` : `<button class="primary st-go" data-t="begin">Accept</button>`}
       ${T.locked ? "" : `<p><button class="link" data-t="close">Not now</button></p>`}`;
   } else if (T.phase === "questions") {
     body = T.questions.map((q, i) => `<div class="st-q">
-      <div class="st-qhead"><b>Q${i + 1}</b><span class="pill ${q.type === "mcq" ? "blue" : "gold"}">${q.type === "mcq" ? "Multiple choice" : "Short answer"}</span></div>
+      <div class="st-qhead"><b>Q${i + 1}</b><span class="pill ${q.type === "mcq" ? "blue" : "gold"}">${q.type === "mcq" ? "Multiple choice" : mains ? "Descriptive" : "Short answer"}</span></div>
       <p class="st-qtext">${esc(q.q)}</p>
       ${q.type === "mcq"
         ? `<div class="st-opts">${q.options.map((o, k) => `<label class="st-opt"><input type="radio" name="tq${i}" value="${k}" data-tq="${i}" ${String(T.answers[i]) === String(k) ? "checked" : ""}><span><b>(${"abcd"[k]})</b> ${esc(o)}</span></label>`).join("")}</div>`
-        : `<textarea data-tq="${i}" rows="5" placeholder="Write 2–5 sentences">${esc(T.answers[i] || "")}</textarea>`}
+        : `<textarea data-tq="${i}" rows="${mains ? 12 : 5}" placeholder="${mains ? "Write your answer." : "Write 2–5 sentences"}">${esc(T.answers[i] || "")}</textarea>`}
     </div>`).join("") + `<button class="primary wide" data-t="submit">Submit answers</button>`;
   } else if (T.phase === "grading") {
     body = `<p class="st-wait"><span class="st-spin"></span>The System is grading your answers…</p>`;
@@ -879,7 +885,7 @@ function partTest(id) {
   const hit = findPart(id);
   if (!hit || partDone(id)) return;
   startTest({
-    kind: "sub", locked: true, subject: hit.world.source, items: partTestItems(hit.topic, hit.part),
+    kind: "sub", exam: examOf(hit.world), locked: true, subject: hit.world.source, items: partTestItems(hit.topic, hit.part),
     title: hit.topic.single && !hit.part.custom ? `Topic ${hit.topic.num}: ${short(hit.topic.text, 80)}` : short(hit.part.text, 90),
     onAttempt: (score) => logTest(id, "sub", score),
     onPass: (score) => {
@@ -955,7 +961,7 @@ const actions = {
     const id = el.dataset.id, hit = findPart(id);
     if (!hit || !partDone(id)) return;
     startTest({
-      kind: "rev", locked: false, subject: hit.world.source, items: partTestItems(hit.topic, hit.part),
+      kind: "rev", exam: examOf(hit.world), locked: false, subject: hit.world.source, items: partTestItems(hit.topic, hit.part),
       title: `Revise: ${short(hit.part.text, 80)}`,
       onAttempt: (score) => logTest(id, "rev", score),
       onPass: () => doRevise(id),
@@ -988,7 +994,7 @@ const actions = {
     if (nodeStatus(w, n) !== "open") return;
     const topics = w.nodes.filter((x) => x.kind === "topic" && (n.kind === "boss" || x.seg === n.seg));
     startTest({
-      kind: n.kind === "boss" ? "boss" : "cp", locked: true, subject: w.source, items: topicsTestItems(topics),
+      kind: n.kind === "boss" ? "boss" : "cp", exam: examOf(w), locked: true, subject: w.source, items: topicsTestItems(topics),
       title: n.kind === "boss" ? `Final Boss of ${w.name}` : `${n.text} of ${w.name}`,
       onAttempt: (score) => { (ns(id).attempts ||= []).push({ date: todayStr(), score }); save(); },
       onPass: (score) => {
@@ -1321,7 +1327,7 @@ function renderPartPanel(w, t, p) {
       ${s === "open" ? `<button class="primary" data-action="toggle-part" data-id="${p.id}">⚔ Take the test to complete (+${fmtXP(worth)} XP)</button>` : ""}
       ${partDone(p.id) ? `<button class="primary" data-action="revise" data-id="${p.id}">📖 Revise: take a quiz</button>` : ""}
     </div>
-    ${s === "open" ? `<p class="muted small">5 questions written and graded by AI. You need ${S.settings.passMark}% to pass.</p>` : ""}
+    ${s === "open" ? `<p class="muted small">${testCount(w, "sub")} questions written and graded by AI. You need ${S.settings.passMark}% to pass.</p>` : ""}
     ${testInfo(p.id)}
     <p class="undo">${partDone(p.id) ? `<button class="link" data-action="toggle-part" data-id="${p.id}">Undo completion</button>` : ""}
       ${p.custom ? `<button class="link" data-action="del-sub" data-id="${p.id}">Remove this subtopic</button>` : ""}</p>`;
@@ -1349,8 +1355,8 @@ function renderPanel(w, n) {
         ${s === "open" && single ? `<button class="primary" data-action="complete-topic" data-id="${n.id}">⚔ Take the test to complete (+${fmtXP(remaining)} XP)</button>` : ""}
         ${single && partDone(parts[0].id) ? `<button class="primary" data-action="revise" data-id="${parts[0].id}">📖 Revise: take a quiz</button>` : ""}
       </div>
-      ${s === "open" && single ? `<p class="muted small">5 questions written and graded by AI. You need ${S.settings.passMark}% to pass.</p>` : ""}
-      ${s === "open" && !single ? `<p class="muted small">Tap a subtopic to finish it. Each one has its own 5-question test.</p>` : ""}
+      ${s === "open" && single ? `<p class="muted small">${testCount(w, "sub")} questions written and graded by AI. You need ${S.settings.passMark}% to pass.</p>` : ""}
+      ${s === "open" && !single ? `<p class="muted small">Tap a subtopic to finish it. Each one has its own ${testCount(w, "sub")}-question test.</p>` : ""}
       ${single ? testInfo(parts[0].id) : ""}
       ${single ? `${s !== "locked" ? `<h3>Split it up</h3><p class="muted small">Add your own subtopics. The topic's remaining XP is shared equally between everything not yet done.</p>${addRow}` : ""}` : `
       <h3>Subtopics</h3>
@@ -1377,7 +1383,7 @@ function renderPanel(w, n) {
     <ul class="covers">${covered.map((x) => `<li class="${topicDone(x) ? "done" : ""}">${topicDone(x) ? "✓" : "○"} ${esc(short(x.text, 90))}</li>`).join("")}</ul>
     ${s === "locked" ? `<p class="muted">Clear the earlier checkpoint first.</p>` : ""}
     ${s === "sealed" ? `<p class="muted">Finish every topic above to break the seal.</p>` : ""}
-    ${s === "open" ? `<p>${n.kind === "boss" ? `Face the boss: <b>${TEST_SIZE.boss[0] + TEST_SIZE.boss[1]} hard questions</b> on the whole world` : `A trial of <b>${TEST_SIZE.cp[0] + TEST_SIZE.cp[1]} questions</b> on the topics above`}, written and graded by AI. You need <b>${S.settings.passMark}%</b> to pass, and the test stays open until you do.</p>
+    ${s === "open" ? `<p>${n.kind === "boss" ? `Face the boss: <b>${testCount(w, "boss")} hard questions</b> on the whole world` : `A trial of <b>${testCount(w, "cp")} questions</b> on the topics above`}, written and graded by AI. You need <b>${S.settings.passMark}%</b> to pass, and the test stays open until you do.</p>
       <button class="primary" data-action="start-trial" data-id="${n.id}">${n.kind === "boss" ? "🐉 Challenge the boss" : "🛡️ Begin the trial"}</button>` : ""}
     ${st.passed ? `<p class="good">${st.score != null ? `Cleared with ${st.score}%.` : "Cleared."}</p>` : ""}
     ${attempts.length ? `<h3>Attempts</h3><ul class="attempts">${attempts.map((a) => `<li><span>${niceDate(a.date)}</span><b class="${a.score == null || a.score >= S.settings.passMark ? "good" : "bad"}">${a.score == null ? "no test" : `${a.score}%`}</b></li>`).join("")}</ul>` : ""}`;
