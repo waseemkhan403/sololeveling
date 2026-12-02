@@ -31,7 +31,8 @@ These are the user's own decisions. Don't re-argue them or quietly change them. 
   - The world map is a **square labyrinth grid** (4×4, compact cells), in syllabus order. There are **no exam area outlines/tints and no saga heading banners** (the user removed both). Each medallion has a badge on its top-right: **P**, **M** or **O**, and glows in its exam's colour on hover and when current: Prelims gold, Mains blue, Optional purple.
   - Roads join every world to its grid neighbours, plus a few diagonal shortcuts, so there's no fixed order and nothing looks skipped.
   - A road is lit when a world at either end has progress or is current, and solid gold when both ends are conquered.
-  - She can mark **any number of current worlds** (`S.activeWorlds`, an array; save v7 migrated the old single `activeWorld`). The top bar shows one world's name, or a row of icons when there are several.
+  - She can mark **any number of current worlds** (`S.activeWorlds`, an array; save v7 migrated the old single `activeWorld`). They show on the map (⚑ CURRENT) and the world page.
+- **Top bar** (decided 2026-12-02): only level/title/XP bar, coins and the Pomodoro button. The user removed the current-worlds box, today's hours counter and the "● saved" status (removed completely, even save-failure warnings).
 - **Revision is a feature.** Topics go rusty on a spaced schedule and get revised.
 - **Pomodoro timer**, decided 2026-12-02. It replaced the stopwatch:
   - Default lengths are 25-minute focus sessions, 5-minute breaks, and a 15-minute long break after every 4 focus sessions. All are editable in Settings.

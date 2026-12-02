@@ -270,6 +270,7 @@ async function flush() {
   saving = false;
   if (dirty) { dirty = false; flush(); }
 }
+// The on-screen save status was removed (the user's choice); this does nothing unless a #sync element exists.
 function setSync(ok, msg) {
   const el = document.getElementById("sync");
   if (el) { el.textContent = ok ? "● saved" : msg || "● not saved: check the connection"; el.className = ok ? "sync ok" : "sync bad"; }
@@ -1117,15 +1118,6 @@ function render() {
 function renderHUD() {
   const p = progress();
   const title = S.equippedTitle ? allTitles().find((t) => t.id === S.equippedTitle)?.name : rankFor(p.level);
-  const dy = S.days[todayStr()] || { hours: 0 };
-  const hq = hoursQuest();
-  const aws = S.activeWorlds.map((id) => WORLD_BY_ID[id]).filter(Boolean);
-  // current worlds: one shows its name; several show a row of icons, each opening its world
-  const cur = !aws.length
-    ? `<button class="hud-world" data-action="nav" data-view="map" title="Pick the worlds you're studying"><span class="hw-icon">⚑</span><span><small>Current worlds</small>Choose on the map</span></button>`
-    : aws.length === 1
-      ? `<button class="hud-world" data-action="open-world" data-id="${aws[0].id}" title="Open your current world"><span class="hw-icon">${aws[0].icon}</span><span><small>Current world</small>${esc(aws[0].name)}</span></button>`
-      : `<div class="hud-world multi"><small>Current worlds</small><div class="hw-list">${aws.map((w) => `<button class="hw-btn" data-action="open-world" data-id="${w.id}" title="${esc(w.name)}" aria-label="Open ${esc(w.name)}">${w.icon}</button>`).join("")}</div></div>`;
   return `
   <div class="hud-left">
     <div class="lvl"><span>LV</span><b>${p.level}</b></div>
@@ -1135,10 +1127,8 @@ function renderHUD() {
       <div class="hud-sub">${fmtXP(p.earned)} / ${fmtXP(p.total)} XP</div>
     </div>
   </div>
-  ${cur}
   <div class="hud-right">
     <div class="stat" title="Coins: spend them in the shop"><span class="coin">🪙</span><b>${S.points.toLocaleString()}</b></div>
-    <div class="stat" title="Study hours today"><span>⏳</span><b>${hrs(dy.hours || 0)}${hq ? `<small>/${hq.target}h</small>` : "h"}</b></div>
     <button class="timer-btn ${S.pomo.running ? `running ${S.pomo.phase}` : ""} ${S.pomo.phase !== "focus" ? "brk" : ""}" data-action="${S.pomo.running ? "nav" : "pomo-main"}" data-view="quests" title="Pomodoro timer">
       ${S.pomo.running ? `${POMO[S.pomo.phase].icon} <span class="clock">${fmtClock(pomoLeft())}</span>` : S.pomo.phase === "focus" ? `▶ Focus ${S.settings.focusMin}:00` : `${POMO[S.pomo.phase].icon} Start break`}
     </button>
