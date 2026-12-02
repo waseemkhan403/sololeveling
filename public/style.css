@@ -136,7 +136,7 @@ header {
 main { max-width: 1400px; margin: 0 auto; padding: 1.5rem; }
 
 /* ---------- overworld map ---------- */
-.map-wrap { max-width: 1050px; margin: 0 auto; }
+.map-wrap { max-width: 860px; margin: 0 auto; }
 .map { width: 100%; height: auto; display: block; }
 .road { fill: none; stroke: #e3b04b40; stroke-width: 6; stroke-dasharray: 2 14; stroke-linecap: round; }
 .road.done { stroke: var(--gold); stroke-dasharray: none; stroke-width: 5; filter: drop-shadow(0 0 4px #e3b04b88); }
@@ -146,13 +146,14 @@ main { max-width: 1400px; margin: 0 auto; padding: 1.5rem; }
 .world .ring-bg { fill: none; stroke: #ffffff14; stroke-width: 7; }
 .world .ring { fill: none; stroke: var(--gold); stroke-width: 7; stroke-linecap: round; }
 .world .disc { fill: #18213d; stroke: #3a4673; stroke-width: 2; transition: transform .2s; }
-.world .icon { font-size: 44px; }
-.world .wname { font-family: var(--serif); font-weight: 700; font-size: 17px; fill: var(--text); }
-.world .wpct { font-size: 13px; fill: var(--muted); font-family: var(--sans); }
-.world .flag { font-family: var(--serif); font-weight: 700; font-size: 13px; fill: var(--gold2); letter-spacing: .1em; }
-.world:hover .halo { fill: #e3b04b22; }
-.world:hover .disc { stroke: var(--gold); }
-.world.active .halo { fill: #e3b04b22; stroke: #e3b04b88; stroke-width: 2; animation: breathe 2.4s ease-in-out infinite; }
+.world .icon { font-size: 36px; }
+.world .wname { font-family: var(--serif); font-weight: 700; font-size: 15px; fill: var(--text); }
+.world .wpct { font-size: 12px; fill: var(--muted); font-family: var(--sans); }
+.world .flag { font-family: var(--serif); font-weight: 700; font-size: 12px; fill: var(--ex, var(--gold2)); letter-spacing: .1em; }
+.world:hover .halo { fill: var(--ex, var(--gold)); fill-opacity: .14; }
+.world:hover .disc { stroke: var(--ex, var(--gold)); }
+.world.active .halo { fill: var(--ex, var(--gold)); fill-opacity: .14; stroke: var(--ex, var(--gold)); stroke-opacity: .55; stroke-width: 2; animation: breathe-ex 2.4s ease-in-out infinite; }
+@keyframes breathe-ex { 50% { stroke-opacity: .2; fill-opacity: .06; } }
 .world.complete .disc { fill: #3a2c0f; stroke: var(--gold2); }
 .world.complete .wpct { fill: var(--gold2); font-weight: 600; }
 @keyframes breathe { 50% { stroke-opacity: .25; fill-opacity: .4; } }
@@ -359,7 +360,7 @@ button, .quest, .world, .node, .title-card { touch-action: manipulation; -webkit
   .qtable td:first-child { grid-column: 1 / -1; }
   .qtable td:nth-child(3), .qtable td:nth-child(4) { width: auto; }
   .big-clock { font-size: 2.4rem; }
-  .world .wname { font-size: 19px; }
+  .map .world .wname { font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -535,8 +536,6 @@ button.cur-on span { margin-left: .3em; color: var(--muted); }
 /* roads pass behind the world names: a dark outline keeps the text clean */
 .map .world .wname, .map .world .wpct, .map .world .flag { paint-order: stroke; stroke: #0b0f1c; stroke-width: 6px; stroke-linejoin: round; }
 /* exam badge (P / M / O) on each world medallion */
-.exam-badge text { font-family: var(--serif); font-weight: 900; font-size: 17px; }
+.exam-badge text { font-family: var(--serif); font-weight: 900; font-size: 14px; }
 .exam-badge circle { filter: drop-shadow(0 0 4px #000c); }
 /* exam areas on the map (colours are set on the elements themselves) */
-.zone-fill { stroke: none; }
-.zone-line { stroke-width: 2; stroke-dasharray: 10 8; stroke-linecap: round; }

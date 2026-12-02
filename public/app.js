@@ -1153,54 +1153,25 @@ function curve(p, q, bulge = 140, mid = 500) {
   return `M${p.x},${p.y} C${p.x},${my} ${q.x},${my} ${q.x},${q.y}`;
 }
 
-/* The world map is a labyrinth: a 4-wide grid of worlds in saga order (Prelims, then Mains, then Optional).
-   Each medallion carries a small P / M / O badge for its exam. Roads join every world to its grid neighbours
+/* The world map is a labyrinth: a square 4-wide grid of worlds in saga order (Prelims, then Mains, then Optional).
+   Each medallion carries a small P / M / O badge for its exam and glows in that exam's colour on hover / when current. Roads join every world to its grid neighbours
    (plus a few diagonal shortcuts), so there's no single path: she studies any worlds at once. A road is lit
    when a world at either end has progress or is current, and solid gold when both ends are conquered. */
-const MAP = { cols: 4, cellW: 250, rowH: 290, top: 20, inset: 8 };
+const MAP = { cols: 4, cellW: 220, rowH: 215, top: 10 };
 const EXAM_BADGE = {
   prelims: { letter: "P", name: "Prelims", fill: "#2a210c", color: "#e3b04b" },
   mains: { letter: "M", name: "Mains", fill: "#0f1d3c", color: "#74a9ff" },
   optional: { letter: "O", name: "Optional", fill: "#22163d", color: "#b48cff" },
 };
 function renderMap() {
-  const { cols, cellW, rowH, top, inset: d } = MAP;
+  const { cols, cellW, rowH, top } = MAP;
   const cells = WORLDS.map((w, i) => {
     const row = Math.floor(i / cols), col = i % cols, x0 = col * cellW, y0 = top + row * rowH;
-    return { w, row, col, x0, y0, x: x0 + cellW / 2, y: y0 + 145, zone: w.sagaId };
+    return { w, row, col, x0, y0, x: x0 + cellW / 2, y: y0 + 100 };
   });
   const rows = Math.ceil(cells.length / cols);
   const at = (r, c) => (r >= 0 && c >= 0 && c < cols ? cells[r * cols + c] : null);
-  const same = (cell, r, c) => at(r, c)?.zone === cell.zone;
-  const H = top + rows * rowH + 10;
-
-  // each exam's area: a faint tint plus a dashed outline in its colour (gold / blue / purple), no headings.
-  // The outline is drawn just inside the area's edge, so it also works for the L-shaped Mains area.
-  let zones = "";
-  const sides = [ // the neighbour across each side, the side's two corners, and the directions toward its two ends
-    { n: [-1, 0], a: [0, 0], b: [1, 0], along: [0, -1, 0, 1] }, // top
-    { n: [0, 1], a: [1, 0], b: [1, 1], along: [-1, 0, 1, 0] },  // right
-    { n: [1, 0], a: [1, 1], b: [0, 1], along: [0, 1, 0, -1] },  // bottom
-    { n: [0, -1], a: [0, 1], b: [0, 0], along: [1, 0, -1, 0] }, // left
-  ];
-  for (const cell of cells) {
-    const col = EXAM_BADGE[cell.zone]?.color || "#e3b04b";
-    zones += `<rect class="zone-fill" x="${cell.x0}" y="${cell.y0}" width="${cellW}" height="${rowH}" fill="${col}" fill-opacity="0.04"/>`;
-    for (const s of sides) {
-      if (same(cell, cell.row + s.n[0], cell.col + s.n[1])) continue;
-      // shorten the line at outer corners and extend it at inner ones, so the inset outline joins up
-      const end = (k) => {
-        const [dr, dc] = k ? [s.along[2], s.along[3]] : [s.along[0], s.along[1]];
-        if (!same(cell, cell.row + dr, cell.col + dc)) return d;
-        return same(cell, cell.row + dr + s.n[0], cell.col + dc + s.n[1]) ? -d : 0;
-      };
-      const P = (corner) => [cell.x0 + corner[0] * cellW, cell.y0 + corner[1] * rowH];
-      const [ax, ay] = P(s.a), [bx, by] = P(s.b);
-      const ux = Math.sign(bx - ax), uy = Math.sign(by - ay), nx = -s.n[1], ny = -s.n[0];
-      const e0 = end(0), e1 = end(1);
-      zones += `<line class="zone-line" x1="${ax + ux * e0 + nx * d}" y1="${ay + uy * e0 + ny * d}" x2="${bx - ux * e1 + nx * d}" y2="${by - uy * e1 + ny * d}" stroke="${col}" stroke-opacity="0.4"/>`;
-    }
-  }
+  const H = top + rows * rowH;
 
   // roads: grid neighbours, plus a diagonal shortcut in some squares of four
   const links = [];
@@ -1212,37 +1183,38 @@ function renderMap() {
     }
   }
   const paths = links.map(([p, q], i) => {
-    const mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2, len = Math.hypot(q.x - p.x, q.y - p.y), k = (i % 2 ? 1 : -1) * 38;
+    const mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2, len = Math.hypot(q.x - p.x, q.y - p.y), k = (i % 2 ? 1 : -1) * 30;
     const cx = mx - ((q.y - p.y) / len) * k, cy = my + ((q.x - p.x) / len) * k; // bend sideways a little
     const done = worldComplete(p.w) && worldComplete(q.w);
     const lit = [p.w, q.w].some((w) => worldEarned(w) > 0 || S.activeWorlds.includes(w.id));
     return `<path class="road ${done ? "done" : lit ? "lit" : ""}" d="M${p.x},${p.y} Q${cx.toFixed(1)},${cy.toFixed(1)} ${q.x},${q.y}"/>`;
   }).join("");
 
-  const r = 56, C = 2 * Math.PI * (r + 8);
+  const r = 44, C = 2 * Math.PI * (r + 7);
   // exam badge on the medallion's top-right (colours are attributes too, so it never falls back to black)
   const badge = (w) => {
     const e = EXAM_BADGE[w.sagaId];
-    return e ? `<g class="exam-badge ${w.sagaId}" transform="translate(46,-46)"><title>${e.name}</title>
-      <circle r="17" fill="${e.fill}" stroke="${e.color}" stroke-width="2"/><text y="6" text-anchor="middle" fill="${e.color}">${e.letter}</text></g>` : "";
+    return e ? `<g class="exam-badge ${w.sagaId}" transform="translate(37,-37)"><title>${e.name}</title>
+      <circle r="14" fill="${e.fill}" stroke="${e.color}" stroke-width="2"/><text y="5" text-anchor="middle" fill="${e.color}">${e.letter}</text></g>` : "";
   };
   const worlds = cells.map(({ w, x, y }) => {
     const pr = worldProgress(w), active = S.activeWorlds.includes(w.id), done = worldComplete(w);
-    return `<g class="world ${active ? "active" : ""} ${done ? "complete" : ""}" data-action="open-world" data-id="${w.id}" transform="translate(${x},${y})">
-      <circle class="halo" r="${r + 20}"/>
-      <circle class="ring-bg" r="${r + 8}"/>
-      <circle class="ring" r="${r + 8}" stroke-dasharray="${(C * pr).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90)"/>
+    const ex = EXAM_BADGE[w.sagaId]?.color || "#e3b04b"; // hover / current glow in the exam's colour
+    return `<g class="world ${active ? "active" : ""} ${done ? "complete" : ""}" style="--ex:${ex}" data-action="open-world" data-id="${w.id}" transform="translate(${x},${y})">
+      <circle class="halo" r="${r + 16}"/>
+      <circle class="ring-bg" r="${r + 7}"/>
+      <circle class="ring" r="${r + 7}" stroke-dasharray="${(C * pr).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90)"/>
       <circle class="disc" r="${r}"/>
-      <text class="icon" y="15" text-anchor="middle">${w.icon}</text>
-      <text class="wname" y="${r + 38}" text-anchor="middle">${esc(w.name)}</text>
-      <text class="wpct" y="${r + 58}" text-anchor="middle">${done ? `✦ CONQUERED ✦ Lv ${w.maxLevel}` : `Lv ${worldLevel(w)}/${w.maxLevel} · ${Math.floor(pr * 100)}%`}</text>
-      ${active ? `<text class="flag" y="${-r - 26}" text-anchor="middle">⚑ CURRENT</text>` : ""}
+      <text class="icon" y="12" text-anchor="middle">${w.icon}</text>
+      <text class="wname" y="${r + 32}" text-anchor="middle">${esc(w.name)}</text>
+      <text class="wpct" y="${r + 49}" text-anchor="middle">${done ? `✦ CONQUERED ✦ Lv ${w.maxLevel}` : `Lv ${worldLevel(w)}/${w.maxLevel} · ${Math.floor(pr * 100)}%`}</text>
+      ${active ? `<text class="flag" y="${-r - 21}" text-anchor="middle">⚑ CURRENT</text>` : ""}
       ${badge(w)}
     </g>`;
   }).join("");
   return `<section class="map-wrap">
     <p class="lede">Your journey from Level 1 to 100. Every road is open: study any worlds you like, in any order. Tap a world to enter it, and mark the ones you're working on as current. <b>P</b> = Prelims, <b>M</b> = Mains, <b>O</b> = Optional.</p>
-    <svg class="map" viewBox="0 0 ${cols * cellW} ${H}" role="img" aria-label="World map">${zones}${paths}${worlds}</svg>
+    <svg class="map" viewBox="0 0 ${cols * cellW} ${H}" role="img" aria-label="World map">${paths}${worlds}</svg>
   </section>`;
 }
 
