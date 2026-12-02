@@ -46,6 +46,7 @@ function saveState(body) {
   fs.writeFileSync(tmp, JSON.stringify(next));
   fs.renameSync(tmp, SAVE);
   // one backup per day, keep the last 30
+  fs.mkdirSync(BACKUPS, { recursive: true });
   fs.writeFileSync(path.join(BACKUPS, `save-${today()}.json`), JSON.stringify(state));
   const files = fs.readdirSync(BACKUPS).filter((f) => f.startsWith("save-")).sort();
   while (files.length > 30) fs.unlinkSync(path.join(BACKUPS, files.shift()));

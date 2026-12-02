@@ -505,8 +505,49 @@ function checkUnlocks() {
     toast(`🏆 New title unlocked: “${t.name}”`, "gold", 6000);
     S.seenTitles.push(id);
   }
-  if (p.level > S.lastLevel) toast(`⬆️ LEVEL UP! You are now level ${p.level}`, "level", 6000);
+  if (p.level > S.lastLevel) showLevelUp(S.lastLevel, p.level);
   S.lastLevel = p.level;
+}
+
+/* ---- level-up celebration: full-screen pop-up. Reaching level 2 also shows the "Player" notification image. ---- */
+function showLevelUp(from, to) {
+  document.querySelector(".lvlup")?.remove();
+  const special = from < 2 && to >= 2;
+  const newRank = rankFor(from) !== rankFor(to);
+  const sparks = Array.from({ length: 28 }, (_, i) => {
+    const a = (i / 28) * Math.PI * 2, r = 180 + Math.random() * 220;
+    return `<i style="--x:${Math.cos(a) * r}px;--y:${Math.sin(a) * r}px;--d:${(Math.random() * 0.35).toFixed(2)}s"></i>`;
+  }).join("");
+  const el = document.createElement("div");
+  el.className = `lvlup ${special ? "special" : ""}`;
+  el.setAttribute("role", "dialog");
+  el.setAttribute("aria-label", `Level up: level ${to}`);
+  el.innerHTML = `
+    <div class="lu-rays"></div>
+    <div class="lu-sparks">${sparks}</div>
+    <div class="lu-card">
+      ${special ? `<img class="lu-img" src="img/level2.jpg" alt="Notification: You have acquired the qualifications to be a Player. Will you accept?">` : ""}
+      <div class="lu-kicker">Level Up!</div>
+      <div class="lu-badge"><span>LV</span><b class="lu-num">${from}</b></div>
+      ${to - from > 1 ? `<div class="lu-jump">+${to - from} levels at once!</div>` : ""}
+      <div class="lu-rank">${newRank ? `New rank unlocked<b>${esc(rankFor(to))}</b>` : `<b>${esc(rankFor(to))}</b>`}</div>
+      <button class="primary lu-btn">${special ? "Accept" : "Onward ⚔"}</button>
+    </div>`;
+  document.body.appendChild(el);
+  // count the number up from the old level to the new one
+  const num = el.querySelector(".lu-num"), start = performance.now() + 450, dur = Math.min(1200, 250 * (to - from));
+  const step = (now) => {
+    const t = Math.max(0, Math.min(1, (now - start) / dur));
+    num.textContent = Math.round(from + (to - from) * t);
+    if (t < 1) requestAnimationFrame(step); else el.classList.add("landed");
+  };
+  requestAnimationFrame(step);
+  const close = () => { el.classList.add("out"); setTimeout(() => el.remove(), 350); document.removeEventListener("keydown", onKey); };
+  const onKey = (e) => { if (e.key === "Escape" || e.key === "Enter") close(); };
+  document.addEventListener("keydown", onKey);
+  el.querySelector(".lu-btn").addEventListener("click", close);
+  el.addEventListener("click", (e) => { if (e.target === el) close(); });
+  el.querySelector(".lu-btn").focus();
 }
 
 /* ---------------- actions ---------------- */

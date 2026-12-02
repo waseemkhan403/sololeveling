@@ -402,3 +402,47 @@ body.locked header { display: none; }
 .xptable td { padding: .35em .3em; border-top: 1px solid #ffffff0d; }
 .xptable td:not(:first-child), .xptable th:not(:first-child) { text-align: right; white-space: nowrap; }
 @media (pointer: coarse) { .mini-btn { min-height: 36px; } }
+
+/* ---- level-up pop-up ---- */
+.lvlup { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 16px; overflow: hidden;
+  background: radial-gradient(circle at 50% 45%, #1d1608ee, #05070dF2 70%); backdrop-filter: blur(4px); animation: lu-fade .35s ease-out; }
+.lvlup.out { opacity: 0; transition: opacity .35s; }
+.lu-rays { position: absolute; left: 50%; top: 45%; width: 160vmax; height: 160vmax; translate: -50% -50%; pointer-events: none;
+  background: repeating-conic-gradient(from 0deg, #e3b04b33 0deg 6deg, transparent 6deg 18deg);
+  mask: radial-gradient(circle, #000 0, transparent 55%); -webkit-mask: radial-gradient(circle, #000 0, transparent 55%);
+  animation: lu-spin 24s linear infinite, lu-fade 1s ease-out; }
+.lu-sparks { position: absolute; left: 50%; top: 45%; pointer-events: none; }
+.lu-sparks i { position: absolute; width: 7px; height: 7px; border-radius: 50%; background: var(--gold2); box-shadow: 0 0 10px var(--gold);
+  opacity: 0; animation: lu-burst 1.4s cubic-bezier(.1,.7,.3,1) var(--d) forwards; }
+.lu-card { position: relative; text-align: center; width: min(520px, 100%); max-height: calc(100vh - 32px); overflow-y: auto;
+  padding: 2rem 1.6rem 1.6rem; border-radius: 18px; border: 1px solid #7a5d22;
+  background: linear-gradient(180deg, #1f2744f0, #121a30f5); box-shadow: 0 0 0 1px #e3b04b22, 0 0 60px #e3b04b44, 0 30px 80px #000c;
+  animation: lu-pop .7s cubic-bezier(.2,1.5,.4,1); }
+.lu-kicker { font-family: var(--serif); font-weight: 900; font-size: clamp(2.2rem, 7vw, 3.6rem); letter-spacing: .12em; text-transform: uppercase; line-height: 1.05;
+  background: linear-gradient(100deg, #9c6b1c 20%, #fff6d8 45%, var(--gold2) 55%, #9c6b1c 80%); background-size: 250% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0 18px #e3b04b88); animation: lu-shine 2.4s ease-in-out .3s infinite, lu-drop .6s cubic-bezier(.2,1.4,.4,1); }
+.lu-badge { width: 130px; height: 130px; margin: 1.2rem auto .8rem; display: grid; place-items: center; align-content: center;
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  background: linear-gradient(160deg, var(--gold2), #9c6b1c); color: #1b1305; font-family: var(--serif);
+  animation: lu-spinin .9s cubic-bezier(.2,1.3,.4,1) .15s both; }
+.lu-badge span { font-size: .85rem; font-weight: 700; line-height: 1; }
+.lu-badge b { font-size: 3.4rem; line-height: 1; }
+.lvlup.landed .lu-badge { animation: lu-thump .45s ease-out; }
+.lu-jump { color: #c9a8ff; font-weight: 600; margin-bottom: .4rem; }
+.lu-rank { color: var(--muted); font-size: .95rem; margin-bottom: 1.3rem; animation: lu-fade .6s ease-out .9s both; }
+.lu-rank b { display: block; margin-top: .2em; font-family: var(--serif); font-size: 1.35rem; color: var(--gold2); }
+.lu-btn { min-width: 180px; font-size: 1.05rem; padding: .75em 1.4em; animation: lu-fade .5s ease-out 1.1s both; }
+/* level 2: the blue "Player" notification */
+.lvlup.special .lu-card { width: min(780px, 100%); border-color: #2f6fd6; box-shadow: 0 0 0 1px #4aa3ff44, 0 0 70px #2b7bff66, 0 30px 80px #000c; }
+.lu-img { display: block; width: 100%; border-radius: 10px; margin: -0.6rem 0 1rem; box-shadow: 0 0 40px #2b7bff55;
+  animation: lu-glitch 1.1s steps(1) both, lu-fade .4s ease-out; }
+@keyframes lu-fade { from { opacity: 0; } }
+@keyframes lu-spin { to { rotate: 360deg; } }
+@keyframes lu-pop { from { transform: scale(.4) translateY(40px); opacity: 0; } }
+@keyframes lu-drop { from { transform: translateY(-60px) scale(1.4); opacity: 0; } }
+@keyframes lu-shine { 0%, 100% { background-position: 100% 0; } 50% { background-position: 0 0; } }
+@keyframes lu-spinin { from { transform: rotate(-200deg) scale(0); } }
+@keyframes lu-thump { 50% { transform: scale(1.18); filter: brightness(1.4); } }
+@keyframes lu-burst { 0% { opacity: 1; transform: translate(0, 0) scale(1.4); } 100% { opacity: 0; transform: translate(var(--x), var(--y)) scale(.3); } }
+@keyframes lu-glitch { 0% { opacity: 0; } 10% { opacity: 1; transform: translateX(-6px); filter: hue-rotate(40deg); } 20% { opacity: .3; } 30% { opacity: 1; transform: none; filter: none; } 45% { opacity: .6; } 55%, 100% { opacity: 1; } }

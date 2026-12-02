@@ -30,6 +30,7 @@ These are the user's own decisions. Don't re-argue them or quietly change them. 
 - **One subject at a time.** The map is a single path of subject "worlds". She sets one current world.
 - **Revision is a feature.** Topics go rusty on a spaced schedule and get revised.
 - **Checkpoints** after every few topics, and a **final boss** per world. Passing needs a test score ≥ pass mark. For now the score is typed in by hand. The plan is AI-generated tests later (see Roadmap).
+- **Level-ups** show a full-screen celebration pop-up (`showLevelUp` in `app.js`). Reaching **level 2** also shows the user's "You have acquired the qualifications to be a Player" notification image (`public/img/level2.jpg`) with an "Accept" button.
 - **Titles**: rank titles by level, one conquest title per world, and feat titles. One title can be equipped.
 - **No streaks.** Missed quests cost coins instead (see above). Rest days can be booked (default 4 a month).
 - **Map of all levels**, with an **RPG/fantasy look**: dark starry background, gold, Cinzel headings, medallion worlds, dashed roads, dragon bosses. Keep new UI in this style.
