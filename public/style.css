@@ -446,3 +446,20 @@ body.locked header { display: none; }
 @keyframes lu-thump { 50% { transform: scale(1.18); filter: brightness(1.4); } }
 @keyframes lu-burst { 0% { opacity: 1; transform: translate(0, 0) scale(1.4); } 100% { opacity: 0; transform: translate(var(--x), var(--y)) scale(.3); } }
 @keyframes lu-glitch { 0% { opacity: 0; } 10% { opacity: 1; transform: translateX(-6px); filter: hue-rotate(40deg); } 20% { opacity: .3; } 30% { opacity: 1; transform: none; filter: none; } 45% { opacity: .6; } 55%, 100% { opacity: 1; } }
+
+/* ---- Pomodoro ---- */
+.pomo-phase { text-align: center; font-family: var(--serif); font-weight: 700; letter-spacing: .08em; color: var(--gold2); margin-top: .4rem; }
+.pomo-phase.short, .pomo-phase.long { color: #8fd3ff; }
+.big-clock.short.running, .big-clock.long.running { color: #8fd3ff; text-shadow: 0 0 18px #4aa3ff66; }
+.pomo-dots { display: flex; justify-content: center; gap: .5rem; margin: -.2rem 0 1rem; }
+.pomo-dots i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid #e3b04b88; }
+.pomo-dots i.on { background: var(--gold); border-color: var(--gold); box-shadow: 0 0 8px var(--gold); }
+button.primary.stop { background: linear-gradient(180deg, #8a2f2f, #5e1d1d); border-color: #c95a5a; color: var(--text); }
+.timer-btn.running.short, .timer-btn.running.long, .timer-btn.brk { background: linear-gradient(180deg, #2a5a8a, #1b3b5e); border-color: #4aa3ff; animation: none; }
+.timer-btn .clock { font-variant-numeric: tabular-nums; }
+.pomo-alert { position: fixed; inset: 0; z-index: 150; display: grid; place-items: center; padding: 16px; background: #05070dcc; backdrop-filter: blur(3px); animation: lu-fade .3s ease-out; }
+.pa-card { width: min(440px, 100%); text-align: center; padding: 1.8rem 1.5rem 1.4rem; border-radius: 16px; border: 1px solid #7a5d22;
+  background: linear-gradient(180deg, #1f2744, #121a30); box-shadow: 0 0 50px #e3b04b33, 0 30px 80px #000c; animation: lu-pop .55s cubic-bezier(.2,1.5,.4,1); }
+.pa-card h2 { margin: 0 0 .4rem; }
+.pa-card p { color: var(--muted); margin: 0 0 1.2rem; }
+.pa-btns { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: center; }

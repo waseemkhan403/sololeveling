@@ -83,7 +83,7 @@ const TOTAL_XP = WORLDS.reduce((a, w) => a + w.xp, 0);
 function defaultState() {
   const t = todayStr();
   return {
-    version: 3,
+    version: 4,
     created: t,
     lastProcessed: addDays(t, -1),
     points: 0,
@@ -94,7 +94,7 @@ function defaultState() {
     nodes: {},
     days: {},
     activeWorld: "p-polity",
-    timer: null,
+    pomo: { phase: "focus", running: false, done: 0 }, // Pomodoro timer (see "study timer" below)
     equippedTitle: null,
     seenTitles: null,
     lastLevel: null,
@@ -110,7 +110,7 @@ function defaultState() {
       { id: "r3", icon: "🍕", name: "Treat yourself / eat out", cost: 250 },
       { id: "r4", icon: "🏖️", name: "A full day off", cost: 600 },
     ],
-    settings: { passMark: 60, restPerMonth: 4, coinsPerHour: 25, coinsPerTopic: 100, coinsPerQuest: 20, coinsPerRevision: 20, missedQuestPenalty: 20 },
+    settings: { passMark: 80, restPerMonth: 4, focusMin: 25, shortMin: 5, longMin: 15, longEvery: 4, coinsPerHour: 25, coinsPerTopic: 100, coinsPerQuest: 20, coinsPerRevision: 20, missedQuestPenalty: 20 },
   };
 }
 
@@ -154,6 +154,13 @@ function migrate() {
     for (const dy of Object.values(S.days)) dy.hourCoins = Math.floor((dy.hours || 0) + 1e-9);
     for (const w of WORLDS) for (const t of w.nodes) if (t.kind === "topic" && topicDone(t)) ns(t.id).coins = S.settings.coinsPerTopic;
     S.version = 3;
+  }
+  if (S.version < 4) {
+    // v3 -> v4: Pomodoro replaces the stopwatch (a running stopwatch is logged), pass mark 60% -> 80%.
+    if (S.timer?.start) logTime(S.timer.start, Date.now());
+    delete S.timer;
+    if (S.settings.passMark === 60) S.settings.passMark = 80;
+    S.version = 4;
   }
 }
 function migrateV1() {
@@ -453,10 +460,80 @@ function logTime(start, end) {
     t = stop;
   }
 }
-function timerElapsed() { return S.timer ? Date.now() - S.timer.start : 0; }
-function fmtClock(ms) {
-  const s = Math.floor(ms / 1000);
-  return `${pad(Math.floor(s / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
+/* Pomodoro: focus (default 25 min) -> short break (5) -> focus ... a long break (15) after every 4th focus.
+   Only focus time counts as study hours, including a focus session she stops early. When a phase ends a
+   chime plays and she taps to start the next one; nothing runs on its own. */
+const POMO = {
+  focus: { label: "Focus", icon: "🍅" },
+  short: { label: "Short break", icon: "☕" },
+  long: { label: "Long break", icon: "🌙" },
+};
+const pomoLen = (phase) => S.settings[{ focus: "focusMin", short: "shortMin", long: "longMin" }[phase]] * 60000;
+const pomoLeft = () => (S.pomo.running ? Math.max(0, S.pomo.start + S.pomo.dur - Date.now()) : pomoLen(S.pomo.phase));
+const fmtClock = (ms) => { const s = Math.ceil(ms / 1000); return `${pad(Math.floor(s / 60))}:${pad(s % 60)}`; };
+const breakMins = (phase) => S.settings[phase === "long" ? "longMin" : "shortMin"];
+
+function pomoStart() {
+  unlockAudio();
+  Object.assign(S.pomo, { running: true, start: Date.now(), dur: pomoLen(S.pomo.phase) });
+}
+// focus stopped early: the minutes so far still count. A break stopped early just ends.
+function pomoStop() {
+  const p = S.pomo;
+  if (p.phase === "focus") logTime(p.start, Date.now());
+  S.pomo = { phase: "focus", running: false, done: p.phase === "long" ? 0 : p.done || 0 };
+}
+// the phase ran out (also catches a phase that ended while the app was closed)
+function pomoFinish() {
+  const p = S.pomo, mins = Math.round(p.dur / 60000);
+  if (p.phase === "focus") {
+    logTime(p.start, p.start + p.dur);
+    const dy = day(fmt(new Date(p.start + p.dur)));
+    dy.pomos = (dy.pomos || 0) + 1;
+    const done = (p.done || 0) + 1;
+    const next = done >= S.settings.longEvery ? "long" : "short";
+    S.pomo = { phase: next, running: false, done };
+    pomoAlert("🍅 Focus session complete!", `${mins} minutes logged. Time for a ${breakMins(next)}-minute ${next === "long" ? "long break. You earned it" : "break"}.`, next);
+  } else {
+    S.pomo = { phase: "focus", running: false, done: p.phase === "long" ? 0 : p.done || 0 };
+    pomoAlert(`${POMO[p.phase].icon} Break's over`, `Ready for the next ${S.settings.focusMin}-minute focus session?`, "focus");
+  }
+}
+
+let audioCtx = null;
+function unlockAudio() {
+  try { audioCtx ||= new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch { /* no sound */ }
+}
+function chime() {
+  if (!audioCtx) return;
+  const t0 = audioCtx.currentTime;
+  [659.25, 783.99, 1046.5].forEach((f, i) => {
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t = t0 + i * 0.18;
+    o.type = "sine"; o.frequency.value = f;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.25, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
+    o.connect(g).connect(audioCtx.destination);
+    o.start(t); o.stop(t + 1);
+  });
+}
+function pomoAlert(title, text, next) {
+  chime();
+  document.querySelector(".pomo-alert")?.remove();
+  const el = document.createElement("div");
+  el.className = "pomo-alert";
+  const startLabel = next === "focus" ? `▶ Start focus (${S.settings.focusMin} min)` : `${POMO[next].icon} Start ${POMO[next].label.toLowerCase()} (${breakMins(next)} min)`;
+  el.innerHTML = `<div class="pa-card"><h2>${title}</h2><p>${esc(text)}</p>
+    <div class="pa-btns"><button class="primary" data-pa="start">${startLabel}</button>
+    ${next !== "focus" ? `<button class="ghost" data-pa="skip">Skip break</button>` : ""}<button class="ghost" data-pa="later">Later</button></div></div>`;
+  document.body.appendChild(el);
+  el.addEventListener("click", (e) => {
+    const a = e.target.dataset?.pa;
+    if (!a && e.target !== el) return;
+    el.remove();
+    if (a === "start") { pomoStart(); commit(); }
+    if (a === "skip") actions["pomo-skip"]();
+  });
 }
 
 /* ---------------- titles ---------------- */
@@ -648,15 +725,20 @@ const actions = {
     commit();
   },
 
-  "timer-toggle": () => {
-    if (S.timer) {
-      const start = S.timer.start, end = Date.now();
-      const h = (end - start) / 36e5;
-      if (h > 10 && !confirm(`The timer ran for ${hrs(h)} hours. Log all of it?\n(Cancel to discard this session.)`)) { S.timer = null; commit(); return; }
-      S.timer = null;
-      logTime(start, end);
-      toast(`Logged ${hrs(h)} h of study.`);
-    } else S.timer = { start: Date.now() };
+  "pomo-main": () => {
+    const p = S.pomo;
+    if (!p.running) pomoStart();
+    else if (p.phase === "focus") {
+      const mins = Math.floor((Date.now() - p.start) / 60000);
+      if (!confirm(`Stop this focus session early? The ${mins} minute${mins === 1 ? "" : "s"} you've studied will still count.`)) return;
+      pomoStop();
+      toast(`Focus stopped. ${mins} min logged.`);
+    } else pomoStop(); // end the break early
+    commit();
+  },
+  "pomo-skip": () => {
+    if (S.pomo.running || S.pomo.phase === "focus") return;
+    S.pomo = { phase: "focus", running: false, done: S.pomo.phase === "long" ? 0 : S.pomo.done };
     commit();
   },
   "add-hours": (el) => {
@@ -757,8 +839,8 @@ function renderHUD() {
   <div class="hud-right">
     <div class="stat" title="Coins: spend them in the shop"><span class="coin">🪙</span><b>${S.points.toLocaleString()}</b></div>
     <div class="stat" title="Study hours today"><span>⏳</span><b>${hrs(dy.hours || 0)}${hq ? `<small>/${hq.target}h</small>` : "h"}</b></div>
-    <button class="timer-btn ${S.timer ? "running" : ""}" data-action="timer-toggle">
-      ${S.timer ? `■ <span class="clock">${fmtClock(timerElapsed())}</span>` : "▶ Start studying"}
+    <button class="timer-btn ${S.pomo.running ? `running ${S.pomo.phase}` : ""} ${S.pomo.phase !== "focus" ? "brk" : ""}" data-action="${S.pomo.running ? "nav" : "pomo-main"}" data-view="quests" title="Pomodoro timer">
+      ${S.pomo.running ? `${POMO[S.pomo.phase].icon} <span class="clock">${fmtClock(pomoLeft())}</span>` : S.pomo.phase === "focus" ? `▶ Focus ${S.settings.focusMin}:00` : `${POMO[S.pomo.phase].icon} Start break`}
     </button>
   </div>`;
 }
@@ -1051,11 +1133,16 @@ function renderQuests() {
 
   return `<section class="grid2">
     <div class="card">
-      <h2>⏳ Study timer</h2>
-      <div class="big-clock ${S.timer ? "running" : ""}"><span class="clock">${S.timer ? fmtClock(timerElapsed()) : "00:00:00"}</span></div>
-      <button class="primary wide" data-action="timer-toggle">${S.timer ? "■ Stop and log this session" : "▶ Start studying"}</button>
+      <h2>🍅 Pomodoro</h2>
+      <div class="pomo-phase ${S.pomo.phase}">${POMO[S.pomo.phase].icon} ${POMO[S.pomo.phase].label}${S.pomo.running ? "" : " · ready"}</div>
+      <div class="big-clock ${S.pomo.running ? "running" : ""} ${S.pomo.phase}"><span class="clock">${fmtClock(pomoLeft())}</span></div>
+      <div class="pomo-dots" title="Focus sessions before the long break">${Array.from({ length: S.settings.longEvery }, (_, i) => `<i class="${i < (S.pomo.done || 0) ? "on" : ""}"></i>`).join("")}</div>
+      <button class="primary wide ${S.pomo.running && S.pomo.phase === "focus" ? "stop" : ""}" data-action="pomo-main">${S.pomo.running
+        ? (S.pomo.phase === "focus" ? "■ Stop focus (time so far still counts)" : "⏭ End break now")
+        : (S.pomo.phase === "focus" ? `▶ Start focus (${S.settings.focusMin} min)` : `${POMO[S.pomo.phase].icon} Start ${POMO[S.pomo.phase].label.toLowerCase()} (${breakMins(S.pomo.phase)} min)`)}</button>
+      ${!S.pomo.running && S.pomo.phase !== "focus" ? `<p class="center"><button class="link" data-action="pomo-skip">Skip break</button></p>` : ""}
       <div class="progress"><i style="width:${pct * 100}%"></i></div>
-      <p class="center muted">Today: <b>${hrs(dy.hours || 0)} h</b>${hq ? ` of ${hq.target} h` : ""}</p>
+      <p class="center muted">Today: <b>${hrs(dy.hours || 0)} h</b>${hq ? ` of ${hq.target} h` : ""} · <b>${dy.pomos || 0}</b> 🍅 session${dy.pomos === 1 ? "" : "s"}</p>
       <div class="row center"><span class="muted small">Forgot the timer?</span>
         <button class="ghost" data-action="add-hours" data-h="0.5">+30 min</button>
         <button class="ghost" data-action="add-hours" data-h="1">+1 h</button>
@@ -1150,6 +1237,10 @@ function renderSettings() {
         <label>Coins per daily quest<input type="number" min="0" data-bind="set:coinsPerQuest" value="${s.coinsPerQuest}"></label>
         <label>Coins per revision<input type="number" min="0" data-bind="set:coinsPerRevision" value="${s.coinsPerRevision}"></label>
         <label>Coins lost per missed quest<input type="number" min="0" data-bind="set:missedQuestPenalty" value="${s.missedQuestPenalty}"></label>
+        <label>Focus session (minutes)<input type="number" min="1" max="180" data-bind="set:focusMin" value="${s.focusMin}"></label>
+        <label>Short break (minutes)<input type="number" min="1" max="60" data-bind="set:shortMin" value="${s.shortMin}"></label>
+        <label>Long break (minutes)<input type="number" min="1" max="120" data-bind="set:longMin" value="${s.longMin}"></label>
+        <label>Long break after every … focus sessions<input type="number" min="1" max="12" data-bind="set:longEvery" value="${s.longEvery}"></label>
         <label>Checkpoint pass mark (%)<input type="number" min="0" max="100" data-bind="set:passMark" value="${s.passMark}"></label>
         <label>Rest days per month<input type="number" min="0" max="31" data-bind="set:restPerMonth" value="${s.restPerMonth}"></label>
       </div>
@@ -1183,7 +1274,14 @@ function toast(msg, kind = "", ms = 4000) {
 
 let lastDay = null;
 function tick() {
-  if (S.timer) document.querySelectorAll(".clock").forEach((c) => (c.textContent = fmtClock(timerElapsed())));
+  if (S.pomo.running) {
+    if (Date.now() >= S.pomo.start + S.pomo.dur) { pomoFinish(); commit(); }
+    else {
+      const left = fmtClock(pomoLeft());
+      document.querySelectorAll(".clock").forEach((c) => (c.textContent = left));
+      document.title = `${POMO[S.pomo.phase].icon} ${left} · UPSC Study Quest`;
+    }
+  } else if (document.title !== "UPSC Study Quest") document.title = "UPSC Study Quest";
   const t = todayStr();
   if (lastDay && lastDay !== t) { lastDay = t; processMissedDays(); commit(); return; }
   lastDay = t;

@@ -29,7 +29,12 @@ These are the user's own decisions. Don't re-argue them or quietly change them. 
 - **"Study X hours" is a daily quest** (the user's preference). It is also the daily goal.
 - **One subject at a time.** The map is a single path of subject "worlds". She sets one current world.
 - **Revision is a feature.** Topics go rusty on a spaced schedule and get revised.
-- **Checkpoints** after every few topics, and a **final boss** per world. Passing needs a test score ≥ pass mark. For now the score is typed in by hand. The plan is AI-generated tests later (see Roadmap).
+- **Pomodoro timer**, decided 2026-12-02. It replaced the stopwatch:
+  - Default lengths are 25-minute focus sessions, 5-minute breaks, and a 15-minute long break after every 4 focus sessions. All are editable in Settings.
+  - Only focus time counts as study hours, including a session she stops early. Breaks never count.
+  - When a phase ends, a chime plays and a pop-up appears. She taps to start the next phase, so nothing runs on its own.
+  - There are no extra coins per session.
+- **Checkpoints** after every few topics, and a **final boss** per world. Passing needs a test score ≥ pass mark (**80%**, decided 2026-12-02). For now the score is typed in by hand. The plan is AI-generated tests later (see Roadmap).
 - **Level-ups** show a full-screen celebration pop-up (`showLevelUp` in `app.js`). Reaching **level 2** also shows the user's "You have acquired the qualifications to be a Player" notification image (`public/img/level2.jpg`) with an "Accept" button.
 - **Titles**: rank titles by level, one conquest title per world, and feat titles. One title can be equipped.
 - **No streaks.** Missed quests cost coins instead (see above). Rest days can be booked (default 4 a month).
@@ -48,7 +53,7 @@ These are the user's own decisions. Don't re-argue them or quietly change them. 
   - her own subtopic `<topic>~<random>`
   - checkpoint `<world>-cp<n>` and boss `<world>-boss`
 
-  Inserting, removing or reordering topics or subtopics would put her saved progress on the wrong items. Only append, or add new worlds. Anything else needs a migration in `migrate()` in `app.js`. The save is currently `version: 3`. Older saves are migrated automatically.
+  Inserting, removing or reordering topics or subtopics would put her saved progress on the wrong items. Only append, or add new worlds. Anything else needs a migration in `migrate()` in `app.js`. The save is currently `version: 4`. Older saves are migrated automatically.
 
 ## Architecture
 - `public/`: static app, plain JS with no build step and no framework.
