@@ -18,16 +18,23 @@ These are the user's own decisions. Don't re-argue them or quietly change them. 
   - **Two kinds of level:** the overall level (1–100) plus a **level per subject**, scaled by weightage (1 subject level per 100 XP of that subject).
   - **Revision and rust work per subtopic.**
 - **Subtopics on the map:** topics are nodes on the road. Tapping a topic opens a branch below it with its subtopic nodes, and tapping again closes it.
-- **Points are separate from XP.** They come only from **daily quests** and the **daily study goal bonus**, and are **spent in the Shop on entertainment** rewards.
+- **Coins (🪙) are separate from XP** and are **spent in the Shop on entertainment** rewards. They're stored as `S.points`. The coin rules, decided 2026-12-02, are editable in Settings:
+  - +25 for every full hour studied in a day.
+  - +100 when a topic is finished (every subtopic done).
+  - +20 per daily quest.
+  - +20 per revision. Any subtopic can be revised, but the same subtopic pays only once a day.
+  - −20 for each daily quest missed, charged the next day. Booked rest days are exempt, and coins never go below 0.
+  - There is no daily-goal bonus any more.
+  - Undoing anything (hours, a topic, a quest) takes its coins back.
 - **"Study X hours" is a daily quest** (the user's preference). It is also the daily goal.
 - **One subject at a time.** The map is a single path of subject "worlds". She sets one current world.
 - **Revision is a feature.** Topics go rusty on a spaced schedule and get revised.
 - **Checkpoints** after every few topics, and a **final boss** per world. Passing needs a test score ≥ pass mark. For now the score is typed in by hand. The plan is AI-generated tests later (see Roadmap).
 - **Titles**: rank titles by level, one conquest title per world, and feat titles. One title can be equipped.
-- **No streaks.** A missed day (hours quest not met and not a booked rest day) **cuts a % of points** (default 20%, never below 0). Rest days can be booked (default 4/month).
+- **No streaks.** Missed quests cost coins instead (see above). Rest days can be booked (default 4 a month).
 - **Map of all levels**, with an **RPG/fantasy look**: dark starry background, gold, Cinzel headings, medallion worlds, dashed roads, dragon bosses. Keep new UI in this style.
 - **Must work on a tablet** (touch targets ≥44px, bottom-sheet panel, 3 nodes per row at narrow widths) as well as a laptop.
-- **Point economy** (quest/reward values, penalty %) was set by Claude as a starting point. The user will tune it later, and it is editable in Settings.
+- **Shop reward prices** were set by Claude as a starting point. The user may tune them later.
 
 ## Syllabus rule
 `public/syllabus.js` is copied **word for word from the official UPSC CSE notification PDF**: Prelims (GS + CSAT), all of Mains (Essay/English, GS I–IV), and **Anthropology Paper I & II** only. No other optionals. Never paraphrase, invent, or "improve" syllabus text. Changes must come from the official notification.
@@ -40,7 +47,7 @@ These are the user's own decisions. Don't re-argue them or quietly change them. 
   - her own subtopic `<topic>~<random>`
   - checkpoint `<world>-cp<n>` and boss `<world>-boss`
 
-  Inserting, removing or reordering topics or subtopics would put her saved progress on the wrong items. Only append, or add new worlds. Anything else needs a migration in `migrate()` in `app.js`. The save is currently `version: 2`, and v1 saves are migrated automatically.
+  Inserting, removing or reordering topics or subtopics would put her saved progress on the wrong items. Only append, or add new worlds. Anything else needs a migration in `migrate()` in `app.js`. The save is currently `version: 3`. Older saves are migrated automatically.
 
 ## Architecture
 - `public/`: static app, plain JS with no build step and no framework.

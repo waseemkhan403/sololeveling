@@ -3,7 +3,7 @@
    UPSC Study Quest
    XP  -> from finishing subtopics + passing checkpoints (drives level 1-100)
           Each subject's max XP comes from its exam marks (see syllabus.js).
-   Points -> from daily quests + daily goal bonus (spent in the shop)
+   Coins  -> from study hours, finished topics, daily quests and revisions (spent in the shop)
    ============================================================ */
 
 const CP_EVERY = 4;                      // a checkpoint after every 4 topics
@@ -83,7 +83,7 @@ const TOTAL_XP = WORLDS.reduce((a, w) => a + w.xp, 0);
 function defaultState() {
   const t = todayStr();
   return {
-    version: 2,
+    version: 3,
     created: t,
     lastProcessed: addDays(t, -1),
     points: 0,
@@ -99,10 +99,10 @@ function defaultState() {
     seenTitles: null,
     lastLevel: null,
     quests: [
-      { id: "q-hours", name: "Study 4 hours", type: "hours", target: 4, points: 100 },
-      { id: "q-ca", name: "Read the newspaper / current affairs", type: "check", points: 30 },
-      { id: "q-pyq", name: "Solve 20 PYQs", type: "check", points: 30 },
-      { id: "q-rev", name: "Revise one subtopic", type: "revise", target: 1, points: 20 },
+      { id: "q-hours", name: "Study 4 hours", type: "hours", target: 4 },
+      { id: "q-ca", name: "Read the newspaper / current affairs", type: "check" },
+      { id: "q-pyq", name: "Solve 20 PYQs", type: "check" },
+      { id: "q-rev", name: "Revise one subtopic", type: "revise", target: 1 },
     ],
     rewards: [
       { id: "r1", icon: "📺", name: "1 hour of YouTube / gaming", cost: 100 },
@@ -110,7 +110,7 @@ function defaultState() {
       { id: "r3", icon: "🍕", name: "Treat yourself / eat out", cost: 250 },
       { id: "r4", icon: "🏖️", name: "A full day off", cost: 600 },
     ],
-    settings: { penaltyPct: 20, passMark: 60, dailyBonus: 50, restPerMonth: 4 },
+    settings: { passMark: 60, restPerMonth: 4, coinsPerHour: 25, coinsPerTopic: 100, coinsPerQuest: 20, coinsPerRevision: 20, missedQuestPenalty: 20 },
   };
 }
 
@@ -145,7 +145,18 @@ function adopt(data) {
 // v1 -> v2: topics became subtopics (parts). A finished topic marks all its parts finished;
 // her own v1 sub-points become custom subtopics. English moved from Scribe's Hall to its own world.
 function migrate() {
-  if (S.version >= 2) return;
+  if (S.version < 2) migrateV1();
+  if (S.version < 3) {
+    // v2 -> v3: points became coins with new rules. Drop the old penalty/bonus settings.
+    delete S.settings.penaltyPct; delete S.settings.dailyBonus;
+    S.quests.forEach((q) => delete q.points);
+    // hours already logged and topics already finished count as paid, so nothing is paid twice
+    for (const dy of Object.values(S.days)) dy.hourCoins = Math.floor((dy.hours || 0) + 1e-9);
+    for (const w of WORLDS) for (const t of w.nodes) if (t.kind === "topic" && topicDone(t)) ns(t.id).coins = S.settings.coinsPerTopic;
+    S.version = 3;
+  }
+}
+function migrateV1() {
   const N = S.nodes;
   if (N["m-essay-t2"]) { N["m-eng-t1"] = N["m-essay-t2"]; delete N["m-essay-t2"]; }
   for (const w of WORLDS) for (const t of w.nodes) {
@@ -355,17 +366,25 @@ const worldComplete = (w) => w.nodes.every((n) => (n.kind === "topic" ? topicDon
 const worldLevel = (w) => (worldComplete(w) ? w.maxLevel : Math.min(w.maxLevel - 1, 1 + Math.floor((w.maxLevel - 1) * worldProgress(w))) || 1);
 const rankFor = (lvl) => RANKS.filter(([l]) => lvl >= l).pop()[1];
 
-/* ---------------- quests & points ---------------- */
+/* ---------------- quests & coins ----------------
+   Coins (stored as S.points): +coinsPerHour for every full hour studied in a day, +coinsPerTopic when every
+   subtopic of a topic is done, +coinsPerQuest per daily quest, +coinsPerRevision per revision
+   (once per subtopic per day). Each daily quest missed costs missedQuestPenalty the next day (never below 0). */
 const hoursQuest = () => S.quests.find((q) => q.type === "hours");
 
 function setQuest(q, done, d = todayStr()) {
   const dy = day(d);
   if (!!dy.quests[q.id] === done) return;
-  if (done) { dy.quests[q.id] = true; addPoints(q.points, `Quest: ${q.name}`); toast(`Quest complete: ${q.name} (+${q.points} 🪙)`, "gold"); }
-  else { delete dy.quests[q.id]; addPoints(-q.points, `Quest undone: ${q.name}`); }
-  const all = S.quests.length > 0 && S.quests.every((x) => dy.quests[x.id]);
-  if (all && !dy.bonus) { dy.bonus = true; addPoints(S.settings.dailyBonus, "Daily goal complete: bonus"); toast(`Daily goal complete! Bonus +${S.settings.dailyBonus} 🪙`, "gold"); }
-  else if (!all && dy.bonus) { dy.bonus = false; addPoints(-S.settings.dailyBonus, "Daily bonus revoked"); }
+  if (done) {
+    const c = S.settings.coinsPerQuest;
+    dy.quests[q.id] = c; // remember what was paid, so undoing takes back the same amount
+    addPoints(c, `Quest: ${q.name}`);
+    toast(`Quest complete: ${q.name} (+${c} 🪙)`, "gold");
+  } else {
+    const paid = typeof dy.quests[q.id] === "number" ? dy.quests[q.id] : S.settings.coinsPerQuest;
+    delete dy.quests[q.id];
+    addPoints(-paid, `Quest undone: ${q.name}`);
+  }
 }
 
 function syncAutoQuests() {
@@ -376,23 +395,51 @@ function syncAutoQuests() {
   }
 }
 
-// A missed day = the study-hours quest was not completed and it was not a booked rest day.
+// Full hours studied -> coins. Kept in step with the day's hours, so removing time takes coins back.
+function syncHourCoins() {
+  for (const [d, dy] of Object.entries(S.days)) {
+    const whole = Math.floor((dy.hours || 0) + 1e-9), paid = dy.hourCoins || 0;
+    if (whole === paid) continue;
+    addPoints((whole - paid) * S.settings.coinsPerHour, whole > paid ? `Studied ${whole} h on ${niceDate(d)}` : `Study time removed (${niceDate(d)})`);
+    if (whole > paid && d === todayStr()) toast(`⏳ ${whole} hour${whole > 1 ? "s" : ""} studied today! +${(whole - paid) * S.settings.coinsPerHour} 🪙`, "gold");
+    dy.hourCoins = whole;
+  }
+}
+
+// A finished topic (every subtopic done) pays once; if it becomes unfinished again, the coins go back.
+function syncTopicCoins() {
+  for (const w of WORLDS) for (const t of w.nodes) {
+    if (t.kind !== "topic") continue;
+    const done = topicDone(t), st = S.nodes[t.id];
+    if (done && !st?.coins) {
+      const c = S.settings.coinsPerTopic;
+      ns(t.id).coins = c;
+      addPoints(c, `Topic finished: ${short(t.text, 50)}`);
+      toast(`Topic finished! +${c} 🪙`, "gold");
+    } else if (!done && st?.coins) {
+      addPoints(-st.coins, `Topic no longer finished: ${short(t.text, 50)}`);
+      delete st.coins;
+    }
+  }
+}
+
+// After a day ends: every daily quest not completed that day costs coins, unless it was a booked rest day.
 function processMissedDays() {
   const yesterday = addDays(todayStr(), -1);
-  const hq = hoursQuest();
   const missed = [];
   for (let d = addDays(S.lastProcessed, 1); d <= yesterday; d = addDays(d, 1)) {
     if (d < S.created) continue;
     const dy = S.days[d];
-    const met = !hq || (dy && dy.hours >= hq.target - 1e-9);
-    if (met || dy?.rest) continue;
-    const pen = Math.floor((Math.max(0, S.points) * S.settings.penaltyPct) / 100);
-    addPoints(-pen, `Missed day (${niceDate(d)}): -${S.settings.penaltyPct}%`);
+    if (dy?.rest) continue;
+    const n = S.quests.filter((q) => !dy?.quests?.[q.id]).length;
+    if (!n) continue;
+    const pen = Math.min(Math.max(0, S.points), n * S.settings.missedQuestPenalty);
+    addPoints(-pen, `Missed ${n} quest${n > 1 ? "s" : ""} on ${niceDate(d)}`);
     day(d).penalty = pen;
-    missed.push(`${niceDate(d)}: -${pen}`);
+    missed.push(`${niceDate(d)}: ${n} missed, -${pen}`);
   }
   if (S.lastProcessed < yesterday) S.lastProcessed = yesterday;
-  if (missed.length) toast(`You missed ${missed.length} day(s). Points lost. ${missed.join(", ")}`, "bad", 9000);
+  if (missed.length) toast(`Missed quests cost you coins. ${missed.join("; ")}`, "bad", 9000);
 }
 
 /* ---------------- study timer ---------------- */
@@ -443,7 +490,7 @@ function allTitles() {
     ["g100", "Ascetic", "Hit your hours goal on 100 days", st.goalDays, 100],
     ["rev50", "Revisionist", "Do 50 revisions", st.revisions, 50],
     ["rev200", "Memory Palace", "Do 200 revisions", st.revisions, 200],
-    ["pts5k", "Treasure Hoarder", "Earn 5,000 points in total", st.lifetime, 5000],
+    ["pts5k", "Treasure Hoarder", "Earn 5,000 coins in total", st.lifetime, 5000],
   ];
   for (const [id, name, desc, have, need] of ach) list.push({ id, name, group: "Feats", desc, earned: have >= need, prog: Math.min(1, have / need), progText: `${Math.floor(Math.min(have, need))}/${need}` });
   return list;
@@ -463,7 +510,7 @@ function checkUnlocks() {
 }
 
 /* ---------------- actions ---------------- */
-function commit() { syncAutoQuests(); checkUnlocks(); save(); render(); }
+function commit() { syncAutoQuests(); syncHourCoins(); syncTopicCoins(); checkUnlocks(); save(); render(); }
 
 const actions = {
   nav: (el) => { ui.view = el.dataset.view; ui.node = null; ui.open = null; render(); window.scrollTo(0, 0); },
@@ -515,12 +562,15 @@ const actions = {
   revise: (el) => {
     const st = ns(el.dataset.id);
     if (!st.done) return;
+    const again = st.lastRev === todayStr();
     st.lastRev = todayStr();
     st.revs = (st.revs || 0) + 1;
     S.totalRevisions++;
     const dy = day(todayStr());
     dy.revised = (dy.revised || 0) + 1;
-    toast(`Revised! Next revision in ${RUST_DAYS[Math.min(st.revs, RUST_DAYS.length - 1)]} days.`, "xp");
+    const c = again ? 0 : S.settings.coinsPerRevision;
+    if (c) addPoints(c, `Revised: ${short(findPart(el.dataset.id)?.part.text || "subtopic", 50)}`);
+    toast(`Revised!${c ? ` +${c} 🪙.` : " (Already revised today, so no coins.)"} Next revision in ${RUST_DAYS[Math.min(st.revs, RUST_DAYS.length - 1)]} days.`, "xp");
     commit();
   },
   "add-sub": (el) => {
@@ -593,15 +643,15 @@ const actions = {
     const used = Object.entries(S.days).filter(([k, v]) => v.rest && k.slice(0, 7) === d.slice(0, 7)).length;
     if (used >= S.settings.restPerMonth) return toast(`You've used all ${S.settings.restPerMonth} rest days for that month.`, "bad");
     day(d).rest = true;
-    toast(`Rest day booked for ${niceDate(d)}. No penalty that day.`);
+    toast(`Rest day booked for ${niceDate(d)}. Missed quests cost nothing that day.`);
     commit();
   },
   "cancel-rest": (el) => { day(el.dataset.d).rest = false; commit(); },
 
   buy: (el) => {
     const r = S.rewards.find((x) => x.id === el.dataset.id);
-    if (S.points < r.cost) return toast("Not enough points. Back to the books!", "bad");
-    if (!confirm(`Spend ${r.cost} points on “${r.name}”?`)) return;
+    if (S.points < r.cost) return toast("Not enough coins. Back to the books!", "bad");
+    if (!confirm(`Spend ${r.cost} coins on “${r.name}”?`)) return;
     addPoints(-r.cost, `Bought: ${r.name}`);
     S.purchases.unshift({ ts: Date.now(), name: r.name, icon: r.icon, cost: r.cost });
     toast(`Enjoy: ${r.icon} ${r.name}`, "gold");
@@ -619,7 +669,7 @@ const actions = {
 
   equip: (el) => { S.equippedTitle = el.dataset.id === S.equippedTitle ? null : el.dataset.id; commit(); },
 
-  "add-quest": () => { S.quests.push({ id: uid(), name: "New quest", type: "check", points: 20 }); commit(); },
+  "add-quest": () => { S.quests.push({ id: uid(), name: "New quest", type: "check" }); commit(); },
   "del-quest": (el) => { if (confirm("Delete this quest?")) { S.quests = S.quests.filter((q) => q.id !== el.dataset.id); commit(); } },
   export: () => {
     const blob = new Blob([JSON.stringify(S, null, 2)], { type: "application/json" });
@@ -657,14 +707,14 @@ function renderHUD() {
     <div class="hud-xp">
       <div class="hud-title">${esc(title)}</div>
       <div class="xpbar"><i style="width:${(p.into * 100).toFixed(1)}%"></i></div>
-      <div class="hud-sub">${fmtXP(p.earned)} / ${fmtXP(p.total)} XP · ${((p.earned / p.total) * 100).toFixed(1)}% of the syllabus</div>
+      <div class="hud-sub">${fmtXP(p.earned)} / ${fmtXP(p.total)} XP</div>
     </div>
   </div>
   <button class="hud-world" data-action="open-active" title="Open your current world">
     <span class="hw-icon">${aw.icon}</span><span><small>Current world</small>${esc(aw.name)}</span>
   </button>
   <div class="hud-right">
-    <div class="stat" title="Points: spend them in the shop"><span class="coin">🪙</span><b>${S.points.toLocaleString()}</b></div>
+    <div class="stat" title="Coins: spend them in the shop"><span class="coin">🪙</span><b>${S.points.toLocaleString()}</b></div>
     <div class="stat" title="Study hours today"><span>⏳</span><b>${hrs(dy.hours || 0)}${hq ? `<small>/${hq.target}h</small>` : "h"}</b></div>
     <button class="timer-btn ${S.timer ? "running" : ""}" data-action="timer-toggle">
       ${S.timer ? `■ <span class="clock">${fmtClock(timerElapsed())}</span>` : "▶ Start studying"}
@@ -928,11 +978,11 @@ function renderQuests() {
   const pct = hq ? Math.min(1, (dy.hours || 0) / hq.target) : 0;
   const quests = S.quests.map((q) => {
     const done = !!dy.quests?.[q.id];
-    const sub = q.type === "hours" ? `${hrs(dy.hours || 0)} / ${q.target} h · completes automatically` : q.type === "revise" ? "Completes when you revise a topic" : "Tick it off when done";
+    const sub = q.type === "hours" ? `${hrs(dy.hours || 0)} / ${q.target} h · completes automatically` : q.type === "revise" ? "Completes when you revise a subtopic" : "Tick it off when done";
     return `<li class="quest ${done ? "done" : ""}" data-action="toggle-quest" data-id="${q.id}">
       <span class="qchk">${done ? "✓" : ""}</span>
       <span class="qtext"><b>${esc(q.name)}</b><small>${sub}</small></span>
-      <span class="qpts">+${q.points} 🪙</span></li>`;
+      <span class="qpts">+${S.settings.coinsPerQuest} 🪙</span></li>`;
   }).join("");
   const allDone = S.quests.length && S.quests.every((q) => dy.quests?.[q.id]);
 
@@ -977,8 +1027,8 @@ function renderQuests() {
     <div class="card">
       <h2>📜 Daily quests</h2>
       <ul class="quests">${quests}</ul>
-      <div class="bonus ${allDone ? "done" : ""}">${allDone ? `✦ Daily goal complete. +${S.settings.dailyBonus} 🪙 bonus earned ✦` : `Finish every quest for a <b>+${S.settings.dailyBonus} 🪙</b> daily-goal bonus`}</div>
-      <p class="muted small">⚠ Missing your hours goal costs <b>${S.settings.penaltyPct}%</b> of your points the next day. Your points never drop below 0. Book a rest day in advance to skip the penalty.</p>
+      <div class="bonus ${allDone ? "done" : ""}">${allDone ? `✦ Every quest done today ✦` : `Earn 🪙: <b>${S.settings.coinsPerHour}</b> per hour studied · <b>${S.settings.coinsPerTopic}</b> per topic finished · <b>${S.settings.coinsPerQuest}</b> per quest · <b>${S.settings.coinsPerRevision}</b> per revision`}</div>
+      <p class="muted small">⚠ Each quest you don't finish today costs <b>${S.settings.missedQuestPenalty} 🪙</b> tomorrow. Your coins never drop below 0. Book a rest day in advance to skip it.</p>
       <h3>🏕️ Rest days <small class="muted">(${S.settings.restPerMonth} per month)</small></h3>
       <div class="row"><input type="date" id="rest-date" min="${t}"><button data-action="book-rest">Book</button></div>
       <ul class="plain">${restDays.map(([d]) => `<li>${niceDate(d)} <button class="link" data-action="cancel-rest" data-d="${d}">cancel</button></li>`).join("") || `<li class="muted small">None booked.</li>`}</ul>
@@ -999,7 +1049,7 @@ function renderQuests() {
 /* ---- shop ---- */
 function renderShop() {
   return `<section>
-    <div class="shop-head"><h1>🏪 The Tavern</h1><div class="purse">🪙 <b>${S.points.toLocaleString()}</b> points</div></div>
+    <div class="shop-head"><h1>🏪 The Tavern</h1><div class="purse">🪙 <b>${S.points.toLocaleString()}</b> coins</div></div>
     <p class="lede">Spend what you earned. Entertainment is only fun when it's earned.</p>
     <div class="shop">${S.rewards.map((r) => `<div class="reward ${S.points >= r.cost ? "" : "poor"}">
       <button class="icon-btn del" data-action="del-reward" data-id="${r.id}" title="Remove reward">✕</button>
@@ -1042,12 +1092,11 @@ function renderSettings() {
   return `<section class="settings">
     <h1>⚙️ Settings</h1>
     <div class="card"><h2>Daily quests</h2>
-      <table class="qtable"><thead><tr><th>Quest</th><th>Type</th><th>Target</th><th>Points</th><th></th></tr></thead><tbody>
+      <table class="qtable"><thead><tr><th>Quest</th><th>Type</th><th>Target</th><th></th></tr></thead><tbody>
       ${S.quests.map((q) => `<tr>
         <td><input data-bind="quest:${q.id}:name" value="${esc(q.name)}"></td>
         <td><select data-bind="quest:${q.id}:type">${["check", "hours", "revise"].map((t) => `<option value="${t}" ${q.type === t ? "selected" : ""}>${{ check: "Tick manually", hours: "Study hours", revise: "Revisions" }[t]}</option>`).join("")}</select></td>
         <td>${q.type === "check" ? "–" : `<input type="number" step="0.5" min="0.5" data-bind="quest:${q.id}:target" value="${q.target ?? 1}">`}</td>
-        <td><input type="number" min="0" data-bind="quest:${q.id}:points" value="${q.points}"></td>
         <td><button class="icon-btn" data-action="del-quest" data-id="${q.id}" title="Delete">✕</button></td></tr>`).join("")}
       </tbody></table>
       <button data-action="add-quest">+ Add quest</button>
@@ -1055,8 +1104,11 @@ function renderSettings() {
     </div>
     <div class="card"><h2>Rules</h2>
       <div class="form">
-        <label>Missed-day penalty (% of points)<input type="number" min="0" max="100" data-bind="set:penaltyPct" value="${s.penaltyPct}"></label>
-        <label>Daily-goal bonus (points)<input type="number" min="0" data-bind="set:dailyBonus" value="${s.dailyBonus}"></label>
+        <label>Coins per full hour studied<input type="number" min="0" data-bind="set:coinsPerHour" value="${s.coinsPerHour}"></label>
+        <label>Coins per topic finished<input type="number" min="0" data-bind="set:coinsPerTopic" value="${s.coinsPerTopic}"></label>
+        <label>Coins per daily quest<input type="number" min="0" data-bind="set:coinsPerQuest" value="${s.coinsPerQuest}"></label>
+        <label>Coins per revision<input type="number" min="0" data-bind="set:coinsPerRevision" value="${s.coinsPerRevision}"></label>
+        <label>Coins lost per missed quest<input type="number" min="0" data-bind="set:missedQuestPenalty" value="${s.missedQuestPenalty}"></label>
         <label>Checkpoint pass mark (%)<input type="number" min="0" max="100" data-bind="set:passMark" value="${s.passMark}"></label>
         <label>Rest days per month<input type="number" min="0" max="31" data-bind="set:restPerMonth" value="${s.restPerMonth}"></label>
       </div>
@@ -1144,6 +1196,8 @@ document.addEventListener("change", (e) => {
   else if (["map", "quests", "shop", "titles", "settings"].includes(view)) ui.view = view;
   processMissedDays();
   syncAutoQuests();
+  syncHourCoins();
+  syncTopicCoins();
   checkUnlocks();
   save();
   render();
