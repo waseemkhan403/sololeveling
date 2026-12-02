@@ -126,6 +126,10 @@ header {
 @keyframes pulse { 50% { box-shadow: 0 0 0 6px #c95a5a22; } }
 
 .tabs { display: flex; gap: .3rem; padding: 0 1.5rem; max-width: 1400px; margin: 0 auto; align-items: center; }
+.tabs > .tab:first-child { margin-left: auto; } /* tabs sit on the right (safe if the row ever scrolls) */
+/* Settings lives in the top bar as a gear icon (the tab rendering marks it .on like the other tabs) */
+.tab.gear { font-size: 1.35rem; line-height: 1; min-width: 44px; min-height: 44px; padding: .3em .5em; border: 1px solid var(--line); border-radius: 10px; }
+.tab.gear.on { border-color: var(--gold); background: #e3b04b14; }
 .tab { background: none; border: none; border-bottom: 2px solid transparent; border-radius: 0; padding: .6em 1em; color: var(--muted); font-family: var(--serif); font-weight: 700; font-size: .85rem; }
 .tab:hover { color: var(--text); }
 .tab.on { color: var(--gold2); border-bottom-color: var(--gold); }
@@ -336,9 +340,7 @@ button, .quest, .world, .node, .title-card { touch-action: manipulation; -webkit
   .panel::before { content: ""; display: block; width: 44px; height: 5px; border-radius: 99px; background: var(--line); margin: -.4rem auto .8rem; }
   #toasts { bottom: auto; top: 1rem; }
   .hud { flex-wrap: wrap; gap: .7rem 1rem; padding: .7rem 1rem; }
-  .hud-left { flex-basis: 100%; }
   .hud-xp { max-width: none; }
-  .hud-world { flex: 1; }
   .tabs { padding: 0 1rem; overflow-x: auto; scrollbar-width: none; }
   .tabs::-webkit-scrollbar { display: none; }
   .tab { white-space: nowrap; }
@@ -349,10 +351,6 @@ button, .quest, .world, .node, .title-card { touch-action: manipulation; -webkit
 /* tablet portrait */
 @media (max-width: 900px) {
   .grid2 { grid-template-columns: 1fr; }
-  .hud-right { width: 100%; justify-content: space-between; }
-  .timer-btn { flex: 1; }
-  .hud-world { flex-basis: 100%; }
-  .sync { display: none; }
   .wh-side { width: 100%; justify-content: space-between; }
   .form { grid-template-columns: 1fr; }
   .qtable thead { display: none; }

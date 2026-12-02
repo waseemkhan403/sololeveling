@@ -1129,9 +1129,7 @@ function renderHUD() {
   </div>
   <div class="hud-right">
     <div class="stat" title="Coins: spend them in the shop"><span class="coin">🪙</span><b>${S.points.toLocaleString()}</b></div>
-    <button class="timer-btn ${S.pomo.running ? `running ${S.pomo.phase}` : ""} ${S.pomo.phase !== "focus" ? "brk" : ""}" data-action="${S.pomo.running ? "nav" : "pomo-main"}" data-view="quests" title="Pomodoro timer">
-      ${S.pomo.running ? `${POMO[S.pomo.phase].icon} <span class="clock">${fmtClock(pomoLeft())}</span>` : S.pomo.phase === "focus" ? `▶ Focus ${S.settings.focusMin}:00` : `${POMO[S.pomo.phase].icon} Start break`}
-    </button>
+    <button class="tab gear" data-action="nav" data-view="settings" title="Settings" aria-label="Settings">⚙️</button>
   </div>`;
 }
 
