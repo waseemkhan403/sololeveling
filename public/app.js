@@ -83,7 +83,7 @@ const TOTAL_XP = WORLDS.reduce((a, w) => a + w.xp, 0);
 function defaultState() {
   const t = todayStr();
   return {
-    version: 5,
+    version: 6,
     created: t,
     lastProcessed: addDays(t, -1),
     points: 0,
@@ -109,7 +109,7 @@ function defaultState() {
       { id: "r3", icon: "🍕", name: "Treat yourself / eat out", cost: 250 },
       { id: "r4", icon: "🏖️", name: "A full day off", cost: 600 },
     ],
-    settings: { passMark: 80, restPerMonth: 4, focusMin: 25, shortMin: 5, longMin: 15, longEvery: 4, coinsPerHour: 25, coinsPerTopic: 100, coinsPerQuest: 20, coinsPerRevision: 20, missedQuestPenalty: 20 },
+    settings: { passMark: 60, restPerMonth: 4, focusMin: 25, shortMin: 5, longMin: 15, longEvery: 4, coinsPerHour: 25, coinsPerTopic: 100, coinsPerQuest: 20, coinsPerRevision: 20, missedQuestPenalty: 20 },
   };
 }
 
@@ -166,6 +166,11 @@ function migrate() {
     S.quests = S.quests.filter((q) => q.id !== "q-ca" && q.id !== "q-pyq");
     if (!S.quests.some((q) => q.id === "q-draw")) S.quests.push({ id: "q-draw", name: "Practice drawing", type: "check" });
     S.version = 5;
+  }
+  if (S.version < 6) {
+    // v5 -> v6: test pass mark 80% -> 60% (a custom value is kept)
+    if (S.settings.passMark === 80) S.settings.passMark = 60;
+    S.version = 6;
   }
 }
 function migrateV1() {

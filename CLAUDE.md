@@ -51,7 +51,7 @@ These are the user's own decisions. Don't re-argue them or quietly change them. 
   - The title is "Pomodoro Timer". There are no emoji on the title or on the Rain/Stream buttons.
   - "⚙ Timer settings" opens the length settings inline. They're also in Settings → Rules.
 - **Daily quests**, decided 2026-12-02: Study 4 hours, Revise one subtopic, and Practice drawing.
-- **Checkpoints** after every few topics, and a **final boss** per world. Passing needs a test score ≥ pass mark (**80%**, decided 2026-12-02).
+- **Checkpoints** after every few topics, and a **final boss** per world. Passing needs a test score ≥ pass mark (**60%**, changed from 80% on 2026-12-02; editable in Settings → Rules). This applies to every AI test.
 - **AI tests ("The System")**, decided 2026-12-02. Claude writes and grades every test. There is no hand-typed score any more.
   - Model: **Claude Haiku 5.5** (`claude-haiku-5-5`, effort `low`), chosen to make the $4.99 credit last (≈ 1–2 tenths of a cent per test).
   - Questions come from Claude's own knowledge of the official syllabus text, not from her PDFs.
@@ -80,7 +80,7 @@ These are the user's own decisions. Don't re-argue them or quietly change them. 
   - her own subtopic `<topic>~<random>`
   - checkpoint `<world>-cp<n>` and boss `<world>-boss`
 
-  Inserting, removing or reordering topics or subtopics would put her saved progress on the wrong items. Only append, or add new worlds. Anything else needs a migration in `migrate()` in `app.js`. The save is currently `version: 5`. Older saves are migrated automatically.
+  Inserting, removing or reordering topics or subtopics would put her saved progress on the wrong items. Only append, or add new worlds. Anything else needs a migration in `migrate()` in `app.js`. The save is currently `version: 6`. Older saves are migrated automatically.
 
 ## Architecture
 - `public/`: static app, plain JS with no build step and no framework.
