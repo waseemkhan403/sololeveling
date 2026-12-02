@@ -1,0 +1,73 @@
+# UPSC Study Quest (repo: sololeveling)
+
+A gamified UPSC CSE study tracker, styled as an RPG. The user (the developer) is building it for a friend (she/her). She is preparing for UPSC CSE, targeting **Prelims** next, and her optional subject is **Anthropology**. She uses it on a **laptop and a tablet**.
+
+Live site: https://sololeveling.waseemwhack.workers.dev (Cloudflare Worker `sololeveling`, deployed from GitHub `waseemkhan403/sololeveling`, branch `main`).
+
+## The original idea (do not drift from it)
+These are the user's own decisions. Don't re-argue them or quietly change them. If a request seems to conflict with one, ask first.
+
+- **Level 1 → 100 = the whole syllabus finished.** Level is driven only by **XP**.
+- **XP comes from finishing subtopics** (plus a small share from checkpoints/bosses). Decided 2026-12-02:
+  - **Each subject's max XP = its official exam marks** (1 mark = 10 XP). Prelims GS (200 marks) is split equally across its 7 subjects. Qualifying papers count their marks (CSAT 200, English 300).
+  - **Prelims XP ×3**, because it's her first exam and the user wants her motivated. Finishing all of Prelims ≈ Lv 37.
+  - **English Comprehension & Precis is its own world** (`m-eng`), separate from the Essay.
+  - **Every topic in a subject is worth the same XP.** 10% of the subject's XP goes to its checkpoints (the boss counts double). The other 90% is split equally across its topics.
+  - **Inside a topic**, finishing a subtopic locks in an equal share of the topic's *remaining* XP: (topic XP − XP already locked) ÷ unfinished subtopics.
+  - **She can add her own subtopics.** They appear on the map, and only the remaining XP is re-split between unfinished subtopics.
+  - **Two kinds of level:** the overall level (1–100) plus a **level per subject**, scaled by weightage (1 subject level per 100 XP of that subject).
+  - **Revision and rust work per subtopic.**
+- **Subtopics on the map:** topics are nodes on the road. Tapping a topic opens a branch below it with its subtopic nodes, and tapping again closes it.
+- **Points are separate from XP.** They come only from **daily quests** and the **daily study goal bonus**, and are **spent in the Shop on entertainment** rewards.
+- **"Study X hours" is a daily quest** (the user's preference). It is also the daily goal.
+- **One subject at a time.** The map is a single path of subject "worlds". She sets one current world.
+- **Revision is a feature.** Topics go rusty on a spaced schedule and get revised.
+- **Checkpoints** after every few topics, and a **final boss** per world. Passing needs a test score ≥ pass mark. For now the score is typed in by hand. The plan is AI-generated tests later (see Roadmap).
+- **Titles**: rank titles by level, one conquest title per world, and feat titles. One title can be equipped.
+- **No streaks.** A missed day (hours quest not met and not a booked rest day) **cuts a % of points** (default 20%, never below 0). Rest days can be booked (default 4/month).
+- **Map of all levels**, with an **RPG/fantasy look**: dark starry background, gold, Cinzel headings, medallion worlds, dashed roads, dragon bosses. Keep new UI in this style.
+- **Must work on a tablet** (touch targets ≥44px, bottom-sheet panel, 3 nodes per row at narrow widths) as well as a laptop.
+- **Point economy** (quest/reward values, penalty %) was set by Claude as a starting point. The user will tune it later, and it is editable in Settings.
+
+## Syllabus rule
+`public/syllabus.js` is copied **word for word from the official UPSC CSE notification PDF**: Prelims (GS + CSAT), all of Mains (Essay/English, GS I–IV), and **Anthropology Paper I & II** only. No other optionals. Never paraphrase, invent, or "improve" syllabus text. Changes must come from the official notification.
+
+- 3 sagas, 16 worlds, 145 topics, 392 subtopic nodes. Topic entries are `[officialText, subtopics]`. Each world has `marks` (and `qualifying` where relevant).
+- **Subtopics use only the official words** (the user's choice). A topic line is split at commas/semicolons, never inside brackets. A piece that can't stand alone (it refers back with "their"/"its", or is only an example in a list) stays joined to its neighbour. Only trailing punctuation and a leading "and"/"-" are trimmed. An empty list means one node (most of Prelims). Never use coaching or NCERT breakdowns.
+- **Progress is keyed by position**:
+  - topic `<world>-t<n>`
+  - official subtopic `<topic>-s<n>`
+  - her own subtopic `<topic>~<random>`
+  - checkpoint `<world>-cp<n>` and boss `<world>-boss`
+
+  Inserting, removing or reordering topics or subtopics would put her saved progress on the wrong items. Only append, or add new worlds. Anything else needs a migration in `migrate()` in `app.js`. The save is currently `version: 2`, and v1 saves are migrated automatically.
+
+## Architecture
+- `public/`: static app, plain JS with no build step and no framework.
+  - `index.html`
+  - `style.css`: colour tokens in `:root`, tablet media queries at the end.
+  - `syllabus.js`: `window.SYLLABUS`.
+  - `app.js`: all logic. State is `S`. It renders innerHTML strings, and events are delegated through `data-action` / `data-bind` / `data-enter`. Views are routed by hash: `#map #quests #shop #titles #settings #world/<id>`.
+- Save API, the same in both backends:
+  - `GET /api/state` returns `{rev, state}`.
+  - `PUT /api/state` sends `{rev, state}` and gets back `200 {rev}`, or `409 {rev, state}` if another device saved first. The client then adopts the newer copy.
+  - The client also reloads from the server when the window regains focus, and keeps a localStorage backup under `sq-backup`.
+- `worker/index.js`: Cloudflare Worker. It serves `public/` through the ASSETS binding, stores the save in D1 (`DB` → `sololeveling-db`, tables `saves` and `backups`, with 30 daily backups), and creates the schema itself. Every `/api` call needs `Authorization: Bearer <APP_KEY>`. `APP_KEY` is a Worker secret (the password). The client asks for it once per device and stores it in localStorage under `sq-key`.
+- `server.js` plus `start.bat` (`npm start`): local Node server for testing at http://localhost:3000. It has no password and saves to `data/save.json` with backups in `data/backups/`.
+- `wrangler.jsonc`: Worker config. Keep `name`, the D1 id, and `"workers_dev": true`.
+- No Cloudflare Access or Zero Trust: the password is the login.
+
+## Working rules
+- **Pushing to `main` deploys to her live site.** Test locally first, and ask the user before pushing.
+- `data/` holds the user's local save. Never delete or overwrite it. Test in a copy or in the scratchpad instead.
+- Never break her saved data. New state fields need defaults in `defaultState()`. Removed or renamed fields need a migration.
+- Never commit secrets (`.dev.vars`, `.env`). The real password lives only in Cloudflare.
+- Local Worker test: `npx wrangler@4 dev` with `APP_KEY` set in `.dev.vars`.
+- Check UI changes at both laptop (~1440px) and tablet (~820×1180) sizes.
+- When the user's request is ambiguous, ask instead of deciding (the user asked for this explicitly).
+- Keep this file updated whenever a design decision changes.
+- Free tier only. The only planned paid item is the Claude API for AI tests, and the user cares about its cost.
+
+## Roadmap
+1. AI checkpoint tests: she uploads study PDFs, and the Claude API generates questions for a checkpoint or boss. The API key must stay a Worker secret and never reach the browser. Keep cost low: pick a cheap model, cache, and generate only on request.
+2. Later tuning of the point economy by the user.

@@ -371,3 +371,34 @@ button, .quest, .world, .node, .title-card { touch-action: manipulation; -webkit
 .login { max-width: 380px; margin: 12vh auto 0; text-align: center; }
 .login form { display: grid; gap: .8rem; margin-top: 1rem; }
 body.locked header { display: none; }
+
+/* ---- subtopics on the world map ---- */
+.wh-prog small { display: block; }
+.wh-lvl { text-align: center; border: 1px solid #7a5d22; border-radius: 10px; padding: .3em .8em; background: #0005; }
+.wh-lvl b { display: block; font-family: var(--serif); font-size: 1.4rem; color: var(--gold2); line-height: 1.1; }
+.wh-lvl small { display: block; font-size: .7rem; color: var(--muted); }
+.node .tring-bg { fill: none; stroke: #ffffff14; stroke-width: 4; pointer-events: none; }
+.node .tring { fill: none; stroke: var(--gold); stroke-width: 4; stroke-linecap: round; pointer-events: none; }
+.branch .stem { stroke: var(--gold); stroke-width: 2; stroke-dasharray: 3 5; opacity: .7; }
+.branch .band { fill: #e3b04b0d; stroke: #e3b04b55; stroke-width: 1.5; }
+.branch .band-title { font-family: var(--serif); font-weight: 700; font-size: 15px; fill: var(--gold2); letter-spacing: .04em; }
+.branch .band-count { font-size: 13px; fill: var(--muted); font-family: var(--sans); }
+.branch .plink { stroke: #e3b04b40; stroke-width: 3; stroke-dasharray: 2 8; stroke-linecap: round; }
+.branch .plink.done { stroke: var(--gold); stroke-dasharray: none; }
+.node.part .inner { font-size: 15px; }
+.node.part .nlabel { font-size: 11.5px; }
+.node.part.custom .shape { stroke-dasharray: 4 3; }
+.node.part.st-open .shape { fill: #1b2b52; }
+.subs li.rusty .sub-name { color: var(--rust); }
+.sub-name { cursor: pointer; }
+.sub-name:hover { color: var(--gold2); }
+.sub-xp { color: var(--muted); white-space: nowrap; font-size: .75rem; }
+.mini-btn { font-size: .75rem; padding: .25em .6em; border-color: #7a4a24; color: var(--rust); }
+.chk:disabled { opacity: .4; cursor: not-allowed; }
+.parent { margin: .2em 0 .8em; }
+.parent .link { padding: 0; text-align: left; font-size: .85rem; }
+.xptable { width: 100%; border-collapse: collapse; font-size: .88rem; margin: .6rem 0; }
+.xptable th { text-align: left; font-size: .75rem; color: var(--muted); font-weight: 500; padding: .3em; }
+.xptable td { padding: .35em .3em; border-top: 1px solid #ffffff0d; }
+.xptable td:not(:first-child), .xptable th:not(:first-child) { text-align: right; white-space: nowrap; }
+@media (pointer: coarse) { .mini-btn { min-height: 36px; } }
