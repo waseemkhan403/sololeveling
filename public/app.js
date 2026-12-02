@@ -1153,59 +1153,25 @@ function curve(p, q, bulge = 140, mid = 500) {
   return `M${p.x},${p.y} C${p.x},${my} ${q.x},${my} ${q.x},${q.y}`;
 }
 
-/* The world map is a labyrinth: a 4-wide grid of worlds in saga order (Prelims, then Mains, then Optional),
-   each exam a tinted zone. Roads join every world to its grid neighbours (plus a few diagonal shortcuts),
-   so there's no single path: she studies any worlds at once. A road is lit when a world at either end has
-   progress, and solid gold when both ends are conquered. */
-const MAP = { cols: 4, cellW: 250, rowH: 290, top: 70, inset: 8 };
+/* The world map is a labyrinth: a 4-wide grid of worlds in saga order (Prelims, then Mains, then Optional).
+   Each medallion carries a small P / M / O badge for its exam. Roads join every world to its grid neighbours
+   (plus a few diagonal shortcuts), so there's no single path: she studies any worlds at once. A road is lit
+   when a world at either end has progress or is current, and solid gold when both ends are conquered. */
+const MAP = { cols: 4, cellW: 250, rowH: 290, top: 20 };
+const EXAM_BADGE = {
+  prelims: { letter: "P", name: "Prelims", fill: "#2a210c", color: "#e3b04b" },
+  mains: { letter: "M", name: "Mains", fill: "#0f1d3c", color: "#74a9ff" },
+  optional: { letter: "O", name: "Optional", fill: "#22163d", color: "#b48cff" },
+};
 function renderMap() {
-  const { cols, cellW, rowH, top, inset: d } = MAP;
+  const { cols, cellW, rowH, top } = MAP;
   const cells = WORLDS.map((w, i) => {
-    const row = Math.floor(i / cols), col = i % cols, x0 = col * cellW, y0 = top + row * rowH;
-    return { w, row, col, x0, y0, x: x0 + cellW / 2, y: y0 + 145, zone: w.sagaId };
+    const row = Math.floor(i / cols), col = i % cols;
+    return { w, row, col, x: col * cellW + cellW / 2, y: top + row * rowH + 145 };
   });
   const rows = Math.ceil(cells.length / cols);
   const at = (r, c) => (r >= 0 && c >= 0 && c < cols ? cells[r * cols + c] : null);
-  const same = (cell, r, c) => at(r, c)?.zone === cell.zone;
-  const H = top + rows * rowH + 30;
-
-  // zone tint + a border drawn just inside the zone's outline (works for L-shaped zones too)
-  let zones = "";
-  const sides = [ // [dr, dc] of the neighbour across this side, and the side's two ends going clockwise
-    { n: [-1, 0], a: [0, 0], b: [1, 0], along: [0, -1, 0, 1] }, // top: ends toward left and right
-    { n: [0, 1], a: [1, 0], b: [1, 1], along: [-1, 0, 1, 0] },  // right
-    { n: [1, 0], a: [1, 1], b: [0, 1], along: [0, 1, 0, -1] },  // bottom
-    { n: [0, -1], a: [0, 1], b: [0, 0], along: [1, 0, -1, 0] }, // left
-  ];
-  for (const cell of cells) {
-    zones += `<rect class="zone-fill ${cell.zone}" x="${cell.x0}" y="${cell.y0}" width="${cellW}" height="${rowH}"/>`;
-    for (const s of sides) {
-      if (same(cell, cell.row + s.n[0], cell.col + s.n[1])) continue;
-      // ends: shorten at convex corners, extend at concave ones, so the inset outline joins up
-      const end = (k) => {
-        const [dr1, dc1] = k ? [s.along[2], s.along[3]] : [s.along[0], s.along[1]];
-        const next = same(cell, cell.row + dr1, cell.col + dc1);
-        const diag = same(cell, cell.row + dr1 + s.n[0], cell.col + dc1 + s.n[1]);
-        return !next ? d : diag ? -d : 0;
-      };
-      const P = (corner) => [cell.x0 + corner[0] * cellW, cell.y0 + corner[1] * rowH];
-      const [ax, ay] = P(s.a), [bx, by] = P(s.b);
-      const ux = Math.sign(bx - ax), uy = Math.sign(by - ay), nx = -s.n[1], ny = -s.n[0]; // along, inward
-      const e0 = end(0), e1 = end(1);
-      zones += `<line class="zone-line ${cell.zone}" x1="${ax + ux * e0 + nx * d}" y1="${ay + uy * e0 + ny * d}" x2="${bx - ux * e1 + nx * d}" y2="${by - uy * e1 + ny * d}"/>`;
-    }
-  }
-  // one banner per exam, sitting on the top edge of the zone's first row
-  const banners = window.SYLLABUS.map((saga) => {
-    const first = cells.find((c) => c.zone === saga.id);
-    if (!first) return "";
-    const span = cells.filter((c) => c.zone === saga.id && c.row === first.row);
-    const spanW = span.length * cellW, cx = span[0].x0 + spanW / 2;
-    const want = Math.max(110, saga.name.length * 10 + 26), half = Math.min(want, spanW / 2 - 16);
-    const squeeze = want > half ? ` textLength="${2 * half - 36}" lengthAdjust="spacingAndGlyphs"` : ""; // long names fit the zone
-    return `<g class="banner ${saga.id}" transform="translate(${cx},${first.y0 + d})">
-      <rect x="${-half}" y="-18" width="${2 * half}" height="36" rx="6"/><text y="6" text-anchor="middle"${squeeze}>${esc(saga.name)}</text></g>`;
-  }).join("");
+  const H = top + rows * rowH + 10;
 
   // roads: grid neighbours, plus a diagonal shortcut in some squares of four
   const links = [];
@@ -1225,6 +1191,12 @@ function renderMap() {
   }).join("");
 
   const r = 56, C = 2 * Math.PI * (r + 8);
+  // exam badge on the medallion's top-right (colours are attributes too, so it never falls back to black)
+  const badge = (w) => {
+    const e = EXAM_BADGE[w.sagaId];
+    return e ? `<g class="exam-badge ${w.sagaId}" transform="translate(46,-46)"><title>${e.name}</title>
+      <circle r="17" fill="${e.fill}" stroke="${e.color}" stroke-width="2"/><text y="6" text-anchor="middle" fill="${e.color}">${e.letter}</text></g>` : "";
+  };
   const worlds = cells.map(({ w, x, y }) => {
     const pr = worldProgress(w), active = S.activeWorlds.includes(w.id), done = worldComplete(w);
     return `<g class="world ${active ? "active" : ""} ${done ? "complete" : ""}" data-action="open-world" data-id="${w.id}" transform="translate(${x},${y})">
@@ -1236,11 +1208,12 @@ function renderMap() {
       <text class="wname" y="${r + 38}" text-anchor="middle">${esc(w.name)}</text>
       <text class="wpct" y="${r + 58}" text-anchor="middle">${done ? `✦ CONQUERED ✦ Lv ${w.maxLevel}` : `Lv ${worldLevel(w)}/${w.maxLevel} · ${Math.floor(pr * 100)}%`}</text>
       ${active ? `<text class="flag" y="${-r - 26}" text-anchor="middle">⚑ CURRENT</text>` : ""}
+      ${badge(w)}
     </g>`;
   }).join("");
   return `<section class="map-wrap">
-    <p class="lede">Your journey from Level 1 to 100. Every road is open: study any worlds you like, in any order. Tap a world to enter it, and mark the ones you're working on as current.</p>
-    <svg class="map" viewBox="0 0 ${cols * cellW} ${H}" role="img" aria-label="World map">${zones}${paths}${banners}${worlds}</svg>
+    <p class="lede">Your journey from Level 1 to 100. Every road is open: study any worlds you like, in any order. Tap a world to enter it, and mark the ones you're working on as current. <b>P</b> = Prelims, <b>M</b> = Mains, <b>O</b> = Optional.</p>
+    <svg class="map" viewBox="0 0 ${cols * cellW} ${H}" role="img" aria-label="World map">${paths}${worlds}</svg>
   </section>`;
 }
 

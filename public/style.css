@@ -141,8 +141,6 @@ main { max-width: 1400px; margin: 0 auto; padding: 1.5rem; }
 .road { fill: none; stroke: #e3b04b40; stroke-width: 6; stroke-dasharray: 2 14; stroke-linecap: round; }
 .road.done { stroke: var(--gold); stroke-dasharray: none; stroke-width: 5; filter: drop-shadow(0 0 4px #e3b04b88); }
 .road.small { stroke-width: 5; }
-.banner rect { fill: #0e1426; stroke: #e3b04b77; }
-.banner text { font-family: var(--serif); font-weight: 900; font-size: 20px; fill: var(--gold2); letter-spacing: .12em; text-transform: uppercase; }
 .world { cursor: pointer; }
 .world .halo { fill: #7aa2ff10; stroke: none; transition: fill .2s; }
 .world .ring-bg { fill: none; stroke: #ffffff14; stroke-width: 7; }
@@ -525,20 +523,6 @@ button.primary.stop { background: linear-gradient(180deg, #8a2f2f, #5e1d1d); bor
 @media (pointer: coarse) { .sys-test textarea { font-size: 16px; } }
 @media (max-width: 600px) { .st-card { padding: 1.3rem 1rem 1rem; } }
 
-/* ---- labyrinth map: one tinted zone per exam ---- */
-.zone-fill { stroke: none; }
-.zone-fill.prelims { fill: #e3b04b0a; }
-.zone-fill.mains { fill: #74a9ff0c; }
-.zone-fill.optional { fill: #b48cff10; }
-.zone-line { stroke-width: 2; stroke-dasharray: 10 8; stroke-linecap: round; }
-.zone-line.prelims { stroke: #e3b04b55; }
-.zone-line.mains { stroke: #74a9ff55; }
-.zone-line.optional { stroke: #b48cff66; }
-.banner.mains rect { stroke: #74a9ff88; }
-.banner.mains text { fill: #a9ccff; }
-.banner.optional rect { stroke: #b48cff99; }
-.banner.optional text { fill: #d2bbff; }
-.map .banner text { font-size: 17px; }
 .road.lit { stroke: #e3b04b99; stroke-width: 5; }
 
 /* several current worlds in the top bar */
@@ -550,3 +534,6 @@ button.cur-on { color: var(--gold2); border-color: #7a5d22; background: #e3b04b1
 button.cur-on span { margin-left: .3em; color: var(--muted); }
 /* roads pass behind the world names: a dark outline keeps the text clean */
 .map .world .wname, .map .world .wpct, .map .world .flag { paint-order: stroke; stroke: #0b0f1c; stroke-width: 6px; stroke-linejoin: round; }
+/* exam badge (P / M / O) on each world medallion */
+.exam-badge text { font-family: var(--serif); font-weight: 900; font-size: 17px; }
+.exam-badge circle { filter: drop-shadow(0 0 4px #000c); }
