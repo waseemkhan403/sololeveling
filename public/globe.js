@@ -394,16 +394,6 @@ function warp(cx, cy, color, dur) {
     onComplete() { gsap.to(c, { opacity: 0, duration: 0.35, onComplete: () => c.remove() }); },
   });
 }
-function portal(cx, cy, color) {
-  // a rune-ringed portal that bursts open from the destination and swallows the screen
-  const el = document.createElement("div");
-  el.className = "fx-portal";
-  el.style.cssText = `left:${cx}px;top:${cy}px;--c:${color}`;
-  el.innerHTML = `<i class="fx-core"></i><i class="fx-rune r1"></i><i class="fx-rune r2"></i>`;
-  fx.appendChild(el);
-  const size = Math.hypot(Math.max(cx, innerWidth - cx), Math.max(cy, innerHeight - cy)) * 2.3;
-  return { el, size };
-}
 function titleCard(w) {
   // a game-style area name that fades in over the new page
   const el = document.createElement("div");
@@ -426,7 +416,7 @@ function revealView(cx, cy) {
     { y: 0, opacity: 1, scale: 1, rotateX: 0, filter: "blur(0px)", duration: D(0.9), ease: "expo.out", stagger: 0.09, delay: 0.08, clearProps: "transform,filter,opacity" });
 }
 
-/* enter a world from the globe: fly to it, dive in through a portal, the page assembles out of the light */
+/* enter a world from the globe: fly to it, dive in with warp streaks, the page assembles out of the dive point */
 async function enter(id) {
   const p = pois.get(id);
   if (!p || busy) return;
@@ -440,15 +430,10 @@ async function enter(id) {
   const s = screenOf(p.dir.clone().multiplyScalar(1.05));
   const dive = D(1);
   warp(s.x, s.y, color, dive);
-  const { el, size } = portal(s.x, s.y, color);
-  const tl = gsap.timeline();
-  tl.fromTo(el, { width: 0, height: 0, opacity: 0 }, { width: size * 0.12, height: size * 0.12, opacity: 1, duration: dive * 0.55, ease: "back.out(2)" }, 0)
-    .to(el, { width: size, height: size, duration: dive * 0.45, ease: "power3.in" }, dive * 0.55);
   await flyTo(p.dir, 1.08, dive, "power3.in", 78);
   window.QuestApp.openWorld(id);
   revealView(s.x, s.y);
   titleCard(w);
-  gsap.to(el, { opacity: 0, duration: D(0.6), delay: 0.1, onComplete: () => el.remove() });
   resetCamera(p.dir);
   deselect();
   busy = false;
@@ -467,25 +452,17 @@ async function exit(id) {
   if (busy) return;
   busy = true;
   const p = pois.get(id), v = document.getElementById("view");
-  await gsap.to(v, { clipPath: `circle(0% at 50% 40%)`, filter: "brightness(2.5)", duration: D(0.45), ease: "power3.in" });
-  gsap.set(v, { clearProps: "clipPath,filter" });
+  await gsap.to(v, { clipPath: `circle(0% at 50% 40%)`, duration: D(0.45), ease: "power3.in" });
+  gsap.set(v, { clearProps: "clipPath" });
   window.QuestApp.goMap();
   if (p) {
     camera.position.copy(p.dir).multiplyScalar(1.1);
     camera.fov = 78; camera.updateProjectionMatrix(); camera.lookAt(0, 0, 0);
-    flash("#ffffff", 0.35);
     await flyTo(p.dir, fitDist * 0.92, D(1.3), "expo.out", 40);
   }
   busy = false;
   idleTimer = setTimeout(() => { if (!selected && !reduce) controls.autoRotate = true; }, 6000);
 }
-function flash(color, dur) {
-  const el = document.createElement("div");
-  el.className = "fx-flash"; el.style.background = color;
-  fx.appendChild(el);
-  gsap.fromTo(el, { opacity: 0.85 }, { opacity: 0, duration: D(dur), ease: "power2.out", onComplete: () => el.remove() });
-}
-
 /* teleport: the page dissolves, the globe returns, a beam of light arcs from one pad to the other
    with the camera chasing it, then she dives into the destination */
 const arcGroup = new THREE.Group();
@@ -498,15 +475,14 @@ async function teleport(fromId, toId) {
   const btn = document.querySelector("[data-action=teleporter]")?.getBoundingClientRect();
   const bx = btn ? btn.left + btn.width / 2 : innerWidth / 2, by = btn ? btn.top + btn.height / 2 : innerHeight / 2;
   const vr = v.getBoundingClientRect();
-  await gsap.to(v, { clipPath: `circle(0% at ${bx - vr.left}px ${by - vr.top}px)`, filter: "brightness(3) saturate(0)", duration: D(0.5), ease: "power3.in" });
-  gsap.set(v, { clearProps: "clipPath,filter" });
+  await gsap.to(v, { clipPath: `circle(0% at ${bx - vr.left}px ${by - vr.top}px)`, duration: D(0.5), ease: "power3.in" });
+  gsap.set(v, { clearProps: "clipPath" });
   window.QuestApp.goMap();
   card.hidden = true;
   controls.autoRotate = false;
   controls.enabled = false;
   const dist = fitDist * 0.9;
   camera.position.copy(a.dir).multiplyScalar(dist); camera.fov = 40; camera.updateProjectionMatrix(); camera.lookAt(0, 0, 0);
-  flash(a.data.exam.color, 0.5);
   a.power = 4;
   // the arc: a lifted great-circle from pad to pad
   const angle = a.dir.angleTo(b.dir), lift = 0.18 + angle * 0.22, pts = [];

@@ -382,7 +382,7 @@ function progress() {
   const level = earned >= TOTAL_XP - 1e-6 ? 100 : 1 + Math.floor((99 * earned) / TOTAL_XP);
   const per = TOTAL_XP / 99;
   const into = level === 100 ? 1 : (earned - (level - 1) * per) / per;
-  return { earned, total: TOTAL_XP, level, into };
+  return { earned, total: TOTAL_XP, level, into, per };
 }
 const worldEarned = (w) => w.nodes.reduce((a, n) => a + earnedXP(n), 0);
 const worldProgress = (w) => Math.min(1, worldEarned(w) / w.xp);
@@ -784,6 +784,7 @@ function drawTest() {
   if (!card) { card = document.createElement("div"); card.className = "st-card"; T.el.appendChild(card); }
   card.innerHTML = `${closeX}${head}${body}`;
   card.scrollTop = 0;
+  if (T.phase === "result") window.FX?.testResult(card, { score: T.score, passed: T.passed, kind: T.kind });
 }
 
 /* ---------------- titles ---------------- */
@@ -850,7 +851,6 @@ function showLevelUp(from, to) {
   el.setAttribute("role", "dialog");
   el.setAttribute("aria-label", `Level up: level ${to}`);
   el.innerHTML = `
-    <div class="lu-rays"></div>
     <div class="lu-sparks">${sparks}</div>
     <div class="lu-card">
       ${special ? `<img class="lu-img" src="img/level2.jpg" alt="Notification: You have acquired the qualifications to be a Player. Will you accept?">` : ""}
@@ -1119,13 +1119,18 @@ const actions = {
 };
 
 /* ---------------- rendering ---------------- */
+let lastHud = null;
 function render() {
   const hash = ui.view === "world" ? `#world/${ui.world}` : `#${ui.view}`;
   if (location.hash !== hash) history.replaceState(null, "", hash);
+  const prevHud = lastHud, p = progress();
+  lastHud = { coins: S.points, xp: p.earned, into: p.into, level: p.level };
   document.getElementById("hud").innerHTML = renderHUD();
+  window.FX?.hud(prevHud, lastHud); // coins / XP count up and fly in (fx.js)
   const views = { map: renderMap, world: renderWorld, quests: renderQuests, shop: renderShop, titles: renderTitles, settings: renderSettings };
   document.getElementById("view").innerHTML = views[ui.view]();
   if (globeReady()) { window.Globe.update(globeWorlds()); window.Globe.setVisible(ui.view === "map"); }
+  if (ui.view === "world") window.FX?.world(ui.world, document.getElementById("view"));
   document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("on", t.dataset.view === ui.view || (ui.view === "world" && t.dataset.view === "map")));
   tick();
 }
@@ -1139,7 +1144,7 @@ function renderHUD() {
     <div class="hud-xp">
       <div class="hud-title">${esc(title)}</div>
       <div class="xpbar"><i style="width:${(p.into * 100).toFixed(1)}%"></i></div>
-      <div class="hud-sub">${fmtXP(p.earned)} / ${fmtXP(p.total)} XP</div>
+      <div class="hud-sub" title="${fmtXP(p.earned)} / ${fmtXP(p.total)} XP in total">${p.level === 100 ? `${fmtXP(p.total)} XP · Max level` : `${Math.floor(p.into * p.per).toLocaleString()} / ${fmtXP(p.per)} XP`}</div>
     </div>
   </div>
   <div class="hud-right">
@@ -1246,7 +1251,7 @@ function renderWorld() {
   let paths = "";
   for (let i = 0; i < pts.length - 1; i++) {
     const s = nodeStatus(w, pts[i].n);
-    paths += `<path class="road small ${s === "done" || s === "rusty" ? "done" : ""}" d="${curve(pts[i], pts[i + 1], 80, VW / 2)}"/>`;
+    paths += `<path class="road small ${s === "done" || s === "rusty" ? "done" : ""}" data-road="${pts[i].n.id}" d="${curve(pts[i], pts[i + 1], 80, VW / 2)}"/>`;
   }
 
   let branchSvg = "";
@@ -1258,7 +1263,7 @@ function renderWorld() {
     for (let j = 0; j < openParts.length - 1; j++) {
       if (Math.floor(j / PPR) !== Math.floor((j + 1) / PPR)) continue;
       const a = pxy(j), b = pxy(j + 1);
-      links += `<line class="plink ${partDone(openParts[j].id) ? "done" : ""}" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`;
+      links += `<line class="plink ${partDone(openParts[j].id) ? "done" : ""}" data-road="${openParts[j].id}" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`;
     }
     const partNodes = openParts.map((p, j) => {
       const s = partStatus(w, t, p), sel = ui.node === p.id, { x, y: py } = pxy(j);
