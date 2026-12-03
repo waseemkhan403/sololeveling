@@ -12,7 +12,6 @@
   --red: #e5705f;
   --rust: #d08243;
   --blue: #74a9ff;
-  --boss: #d9534f;
   --serif: "Cinzel", Georgia, serif;
   --sans: "Inter", system-ui, sans-serif;
 }
@@ -180,8 +179,6 @@ main { max-width: 1400px; margin: 0 auto; padding: 1.5rem; }
 .node .glow { fill: transparent; }
 .node .shape { fill: #18213d; stroke: #3a4673; stroke-width: 3; transition: all .15s; }
 .node .inner { font-family: var(--serif); font-weight: 900; font-size: 22px; fill: var(--text); pointer-events: none; }
-.node.checkpoint .inner, .node.boss .inner { font-size: 24px; font-family: var(--sans); }
-.node.boss .inner { font-size: 34px; }
 .node .nlabel { font-size: 12.5px; fill: var(--muted); font-family: var(--sans); pointer-events: none; }
 .node:hover .shape { stroke: var(--gold); }
 .node.st-open .shape { stroke: var(--blue); fill: #1b2b52; }
@@ -191,11 +188,6 @@ main { max-width: 1400px; margin: 0 auto; padding: 1.5rem; }
 .node.st-done .inner { fill: var(--gold2); }
 .node.st-rusty .shape { fill: #4a2a12; stroke: var(--rust); stroke-dasharray: 5 4; }
 .node.st-rusty .inner { fill: var(--rust); }
-.node.st-locked, .node.st-sealed { opacity: .5; }
-.node.boss .shape { stroke: var(--boss); fill: #2a1418; }
-.node.boss.st-open .shape { fill: #3d1519; stroke: #ff7a73; }
-.node.boss.st-open .glow { fill: #d9534f22; }
-.node.boss.st-done .shape { fill: #6b4e14; stroke: var(--gold2); }
 .node.sel .shape { stroke: #fff; stroke-width: 4; }
 .node.sel .nlabel { fill: var(--gold2); font-weight: 600; }
 
@@ -212,13 +204,11 @@ main { max-width: 1400px; margin: 0 auto; padding: 1.5rem; }
 .p-actions { display: flex; flex-direction: column; gap: .5rem; margin: 1rem 0; }
 .kv { display: grid; grid-template-columns: auto 1fr; gap: .3em 1em; font-size: .88rem; margin: 1rem 0; }
 .kv span { color: var(--muted); }
-.subs, .covers, .attempts, .plain, .rq, .ledger { list-style: none; padding: 0; margin: .5em 0; }
+.subs, .attempts, .plain, .rq, .ledger { list-style: none; padding: 0; margin: .5em 0; }
 .subs li { display: flex; align-items: center; gap: .6em; padding: .35em 0; border-bottom: 1px solid #ffffff0d; }
 .subs li span { flex: 1; font-size: .9rem; }
 .subs li.done span { color: var(--muted); text-decoration: line-through; }
 .chk { width: 24px; height: 24px; padding: 0; display: grid; place-items: center; color: var(--gold2); border-radius: 6px; flex: none; }
-.covers li { font-size: .85rem; padding: .3em 0; color: var(--muted); }
-.covers li.done { color: var(--green); }
 .attempts li { display: flex; justify-content: space-between; font-size: .88rem; padding: .25em 0; }
 .undo { margin-top: 1.5rem; font-size: .85rem; }
 
@@ -634,10 +624,6 @@ main#view:empty { padding: 0; }
 .st-stamp.good { color: var(--green); box-shadow: 0 0 18px #62c78755, inset 0 0 12px #62c78733; }
 .st-stamp.bad { color: var(--red); box-shadow: 0 0 18px #e5705f55, inset 0 0 12px #e5705f33; }
 @media (max-width: 600px) { .st-stamp { font-size: .95rem; right: .5rem; } }
-.fx-boss { position: absolute; inset: 0; isolation: isolate; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .6rem; background: radial-gradient(ellipse 70% 40% at 50% 50%, #05070df0, #05070d99 60%, transparent 85%); }
-.fx-boss b { font: 900 clamp(2rem, 7vw, 4.6rem) var(--serif); color: var(--gold2); text-transform: uppercase; text-shadow: 0 0 30px #d9534f, 0 0 60px #e3b04b88, 0 3px 0 #000; }
-.fx-boss small { font: 700 .9rem var(--serif); letter-spacing: .4em; text-transform: uppercase; color: #f0b0a8; }
-.fx-boss-rays { position: absolute; width: 120vmax; height: 120vmax; background: repeating-conic-gradient(#e3b04b22 0 6deg, transparent 6deg 18deg); -webkit-mask: radial-gradient(circle, #000 10%, transparent 55%); mask: radial-gradient(circle, #000 10%, transparent 55%); animation: fx-spin 14s linear infinite; z-index: -1; }
 
 /* level 2 ("become a Player"): the notification image gets most of the space, the level-up details sit in one compact row under it */
 .lvlup.special .lu-card { width: min(1150px, 100%); padding: 1rem 1.4rem 1.1rem; display: grid; align-items: center; column-gap: 1.4rem;

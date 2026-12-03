@@ -7,9 +7,8 @@
 //                         -> { results: [ {score 0-10, feedback} ] }
 //
 // exam "prelims": kind "sub" (finish a subtopic) and "rev" (revise one): 3 MCQ + 2 short
-//                 "cp" (checkpoint): 6 MCQ + 4 short       "boss": 9 MCQ + 6 short, harder
 // exam "mains" (Mains GS/Essay/English and Anthropology): descriptive answers only, no word limit,
-//                 modelled on the last 10 years of Mains PYQs. sub/rev: 2, cp: 3, boss: 5
+//                 modelled on the last 10 years of Mains PYQs. sub/rev: 2
 //
 // Model: Claude Haiku 5.5 (the user's choice, to make the $4.99 credit last). The API key is the Worker
 // secret ANTHROPIC_API_KEY and never reaches the browser. With AI_MOCK=1 (or, locally, no key at all) the
@@ -18,8 +17,8 @@ import Anthropic from "@anthropic-ai/sdk";
 
 const MODEL = "claude-haiku-5-5";
 export const TEST_SIZE = {
-  prelims: { sub: [3, 2], rev: [3, 2], cp: [6, 4], boss: [9, 6] }, // [MCQs, written answers]
-  mains: { sub: [0, 2], rev: [0, 2], cp: [0, 3], boss: [0, 5] },
+  prelims: { sub: [3, 2], rev: [3, 2] }, // [MCQs, written answers]
+  mains: { sub: [0, 2], rev: [0, 2] },
 };
 const examOf = (body) => (body?.exam === "mains" ? "mains" : "prelims");
 const MAX_ITEMS_CHARS = 14000; // caps what one request can send to the model
@@ -157,10 +156,6 @@ async function newTest(env, body) {
   const scope = {
     sub: "She has just finished studying this subtopic. Test only this subtopic.",
     rev: "She is revising this subtopic she studied earlier. Test only this subtopic, mixing core ideas with details that are easy to forget.",
-    cp: "This is a checkpoint test covering all the topics below. Spread the questions across them.",
-    boss: exam === "mains"
-      ? "This is the final boss test for the whole paper. Spread the questions across all the topics below and make them harder than usual: questions that link several topics and need analysis."
-      : "This is the final boss test for the whole subject. Spread the questions across all the topics below and make them harder than usual: combine ideas, use tricky statement-based MCQs.",
   }[kind];
   const avoid = (body?.avoid || []).slice(0, 30).map((q) => `- ${clip(q, 300)}`).join("\n");
   const ask = exam === "mains"

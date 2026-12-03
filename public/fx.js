@@ -86,7 +86,7 @@
   let snap = { world: null, nodes: new Map(), roads: new Set(), rings: new Map() };
   const statusOf = (g) => (g.getAttribute("class").match(/\bst-(\w+)/) || [])[1];
   const isDone = (s) => s === "done" || s === "rusty";
-  const isLocked = (s) => s === "locked" || s === "sealed";
+  const isLocked = (s) => s === "locked";
   function world(id, view) {
     const svg = view.querySelector(".worldmap");
     if (!svg) return;
@@ -165,12 +165,12 @@
   }
 
   /* ---------- AI test result ---------- */
-  function testResult(card, { score, passed, kind }) {
+  function testResult(card, { score, passed }) {
     const scoreBox = card.querySelector(".st-score"), num = scoreBox?.querySelector("b");
     if (!scoreBox) return;
     const stamp = document.createElement("div");
     stamp.className = `st-stamp ${passed ? "good" : "bad"}`;
-    stamp.textContent = passed ? (kind === "boss" ? "Boss defeated" : "Passed") : "Failed";
+    stamp.textContent = passed ? "Passed" : "Failed";
     scoreBox.appendChild(stamp);
     if (reduce) return;
     const qs = card.querySelectorAll(".st-q"), btns = card.querySelectorAll(".center");
@@ -181,19 +181,6 @@
       .add(() => gsap.fromTo(card, { x: -7 }, { x: 0, duration: 0.5, ease: "elastic.out(1.2, .25)" }), 1.6)
       .from(btns, { opacity: 0, y: 12, duration: 0.35 }, 1.6)
       .from(qs, { opacity: 0, x: (i) => (i % 2 ? 40 : -40), duration: 0.45, stagger: 0.09, ease: "power3.out" }, 1.7);
-    if (passed && kind === "boss") tl.add(() => banner(), 1.6);
   }
-  function banner() {
-    const el = document.createElement("div");
-    el.className = "fx-boss";
-    el.innerHTML = `<i class="fx-boss-rays"></i><b>Boss Defeated</b><small>The world bows to you</small>`;
-    fxLayer().appendChild(el);
-    gsap.timeline({ onComplete: () => el.remove() })
-      .fromTo(el, { opacity: 0 }, { opacity: 1, duration: 0.25 })
-      .fromTo(el.querySelector("b"), { scale: 2.4, letterSpacing: "0.5em", filter: "blur(8px)" }, { scale: 1, letterSpacing: "0.12em", filter: "blur(0px)", duration: 0.7, ease: "expo.out" }, 0)
-      .fromTo(el.querySelector("small"), { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.4 }, 0.4)
-      .to(el, { opacity: 0, duration: 0.6 }, "+=1.3");
-  }
-
   window.FX = { hud, world, testResult };
 })();

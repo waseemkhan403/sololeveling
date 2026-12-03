@@ -8,11 +8,11 @@ Live site: https://sololeveling.waseemwhack.workers.dev (Cloudflare Worker `solo
 These are the user's own decisions. Don't re-argue them or quietly change them. If a request seems to conflict with one, ask first.
 
 - **Level 1 → 100 = the whole syllabus finished.** Level is driven only by **XP**.
-- **XP comes from finishing subtopics** (plus a small share from checkpoints/bosses). Decided 2026-12-02:
+- **XP comes only from finishing subtopics.** Decided 2026-12-02 (checkpoints and bosses removed 2026-12-03):
   - **Each subject's max XP = its official exam marks** (1 mark = 10 XP). Prelims GS (200 marks) is split equally across its 7 subjects. Qualifying papers count their marks (CSAT 200, English 300).
   - **Prelims XP ×3**, because it's her first exam and the user wants her motivated. Finishing all of Prelims ≈ Lv 37.
   - **English Comprehension & Precis is its own world** (`m-eng`), separate from the Essay.
-  - **Every topic in a subject is worth the same XP.** 10% of the subject's XP goes to its checkpoints (the boss counts double). The other 90% is split equally across its topics.
+  - **Every topic in a subject is worth the same XP.** The subject's XP is split equally across its topics.
   - **Inside a topic**, finishing a subtopic locks in an equal share of the topic's *remaining* XP: (topic XP − XP already locked) ÷ unfinished subtopics.
   - **She can add her own subtopics.** They appear on the map, and only the remaining XP is re-split between unfinished subtopics.
   - **Two kinds of level:** the overall level (1–100) plus a **level per subject**, scaled by weightage (1 subject level per 100 XP of that subject).
@@ -56,22 +56,22 @@ These are the user's own decisions. Don't re-argue them or quietly change them. 
   - The title is "Pomodoro Timer". There are no emoji on the title or on the Rain/Stream buttons.
   - "⚙ Timer settings" opens the length settings inline. They're also in Settings → Rules.
 - **Daily quests**, decided 2026-12-02: Study 4 hours, Revise one subtopic, and Practice drawing.
-- **Checkpoints** after every few topics, and a **final boss** per world. Passing needs a test score ≥ pass mark (**60%**, changed from 80% on 2026-12-02; editable in Settings → Rules). This applies to every AI test.
+- **No checkpoints and no final bosses** (removed 2026-12-03, the user's choice). **Every topic and subtopic is open from the start**; nothing is locked. The checkpoint titles (Gatekeeper, Siege Breaker) went too.
+- Passing an AI test needs a score ≥ pass mark (**60%**, changed from 80% on 2026-12-02; editable in Settings → Rules).
 - **AI tests ("The System")**, decided 2026-12-02. Claude writes and grades every test. There is no hand-typed score any more.
   - Model: **Claude Haiku 5.5** (`claude-haiku-5-5`, effort `low`), chosen to make the $4.99 credit last (≈ 1–2 tenths of a cent per test).
   - Questions come from Claude's own knowledge of the official syllabus text, not from her PDFs.
   - **Finishing a subtopic** (official or her own): a pop-up says "A test has started. Please answer the questions to proceed further." 3 MCQ + 2 short written answers, each worth 20%. MCQs are marked in the browser; written answers are graded 0–10 by Claude with feedback. **Locked until passed**: a fail shows feedback, then a retest with fresh questions.
-  - **Checkpoint**: 6 MCQ + 4 short on its topics. **Boss**: 9 MCQ + 6 short on the whole world, harder. Both locked until passed.
-  - **Mains worlds** (Essay, English, GS I–IV, and both Anthropology papers), decided 2026-12-02: descriptive answers only, with **no word limit**. Subtopic tests and revisions have 2, checkpoints 3, and bosses 5. Claude is told to take reference from the **last 10 years of UPSC Mains PYQs** (framing, directive words, themes) without claiming a question is a real PYQ. The answer box says "Write your answer." The sizes above (MCQ + short, "Write 2–5 sentences") apply to **Prelims** only.
+  - **Mains worlds** (Essay, English, GS I–IV, and both Anthropology papers), decided 2026-12-02: descriptive answers only, with **no word limit**. Subtopic tests and revisions have 2. Claude is told to take reference from the **last 10 years of UPSC Mains PYQs** (framing, directive words, themes) without claiming a question is a real PYQ. The answer box says "Write your answer." The sizes above (MCQ + short, "Write 2–5 sentences") apply to **Prelims** only.
   - **Revision**: the same 3 + 2 test, but she can close it. The revision (and its coins) counts only on a pass.
   - Topics with several subtopics have **no "mark all complete"** button; each subtopic gets its own test.
   - The open test lives only in that tab: **reloading escapes it** (the user's choice).
   - **If the AI can't be reached** (no key, no credit, offline), the item is marked complete without a test (logged as score `null`, "no test").
-  - Scores are kept on `S.nodes[subtopic].tests` (last 10) and `S.nodes[cp].attempts`.
+  - Scores are kept on `S.nodes[subtopic].tests` (last 10).
 - **Level-ups** show a full-screen celebration pop-up (`showLevelUp` in `app.js`), with no rotating light rays and no shake when the badge lands (both removed 2026-12-03). Reaching **level 2** also shows the user's "You have acquired the qualifications to be a Player" notification image (`public/img/level2.jpg`) with an "Accept" button.
 - **Titles**: rank titles by level, one conquest title per world, and feat titles. One title can be equipped.
 - **No streaks.** Missed quests cost coins instead (see above). Rest days can be booked (default 4 a month).
-- **Map of all levels**, with an **RPG/fantasy look**: dark starry background, gold, Cinzel headings, the 3D globe, dashed roads inside worlds, dragon bosses. Keep new UI in this style.
+- **Map of all levels**, with an **RPG/fantasy look**: dark starry background, gold, Cinzel headings, the 3D globe, dashed roads inside worlds. Keep new UI in this style.
 - **Must work on a tablet** (touch targets ≥44px, bottom-sheet panel, 3 nodes per row at narrow widths) as well as a laptop.
 - **Shop reward prices** were set by Claude as a starting point. The user may tune them later.
 
@@ -84,9 +84,9 @@ These are the user's own decisions. Don't re-argue them or quietly change them. 
   - topic `<world>-t<n>`
   - official subtopic `<topic>-s<n>`
   - her own subtopic `<topic>~<random>`
-  - checkpoint `<world>-cp<n>` and boss `<world>-boss`
+  - (old saves had checkpoint `<world>-cp<n>` and boss `<world>-boss`; save v8 deletes them)
 
-  Inserting, removing or reordering topics or subtopics would put her saved progress on the wrong items. Only append, or add new worlds. Anything else needs a migration in `migrate()` in `app.js`. The save is currently `version: 7`. Older saves are migrated automatically.
+  Inserting, removing or reordering topics or subtopics would put her saved progress on the wrong items. Only append, or add new worlds. Anything else needs a migration in `migrate()` in `app.js`. The save is currently `version: 8` (v8 removed checkpoints/bosses and scaled already-earned subtopic XP by 1/0.9, since topics now hold 100% of the subject's XP). Older saves are migrated automatically.
 
 ## Architecture
 - `public/`: static app, plain JS with no build step and no framework.
@@ -95,7 +95,7 @@ These are the user's own decisions. Don't re-argue them or quietly change them. 
   - `syllabus.js`: `window.SYLLABUS`.
   - `app.js`: all logic. State is `S`. It renders innerHTML strings, and events are delegated through `data-action` / `data-bind` / `data-enter`. Views are routed by hash: `#map #quests` (the Train tab) `#shop #titles #settings #world/<id>`.
   - `globe.js`: the 3D world map (ES module, Three.js + GSAP). It lives in `#globe-stage` outside `#view`, so app re-renders never rebuild it. app.js calls `window.Globe` (`update`, `setVisible`, `enter`, `exit`, `teleport`) and the globe calls back through `window.QuestApp` (`openWorld`, `goMap`). Transition effects go in `#fx`. Without WebGL (or while it loads) the map is a plain list.
-  - `fx.js`: small GSAP effects (decided 2026-12-03): coins and XP fly into the top bar and count up/down (`FX.hud`), world-page nodes burst when finished, spring in when unlocked, and roads draw in gold (`FX.world`), and AI test results count up with a PASSED/FAILED stamp, plus a "Boss Defeated" banner (`FX.testResult`). Each compares with the previous render, so plain re-renders animate nothing. Three.js stays on the map only (the user agreed more 3D would be overkill).
+  - `fx.js`: small GSAP effects (decided 2026-12-03): coins and XP fly into the top bar and count up/down (`FX.hud`), world-page nodes burst when finished and roads draw in gold (`FX.world`), and AI test results count up with a PASSED/FAILED stamp (`FX.testResult`). Each compares with the previous render, so plain re-renders animate nothing. Three.js stays on the map only (the user agreed more 3D would be overkill).
   - `vendor/`: Three.js r187 (`three.module.js` + `three.core.js`, OrbitControls in `vendor/addons/`, MIT) and GSAP 3.15 (free), copied in so nothing loads from a CDN. An import map in `index.html` maps `three`.
 - Save API, the same in both backends:
   - `GET /api/state` returns `{rev, state}`.

@@ -1,17 +1,15 @@
 "use strict";
 /* ============================================================
    UPSC Study Quest
-   XP  -> from finishing subtopics + passing checkpoints (drives level 1-100)
+   XP  -> from finishing subtopics (drives level 1-100)
           Each subject's max XP comes from its exam marks (see syllabus.js).
    Coins  -> from study hours, finished topics, daily quests and revisions (spent in the shop)
    ============================================================ */
 
-const CP_EVERY = 4;                      // a checkpoint after every 4 topics
 const RUST_DAYS = [7, 21, 45, 90, 180];  // revision intervals (days) after each revision
 const RUST_KEEP = 0.75;                  // rusty subtopics keep 75% of their XP until revised
 const XP_PER_MARK = 10;                  // 1 exam mark = 10 XP
 const PRELIMS_BOOST = 3;                 // Prelims XP x3: it's her first exam, so it should feel rewarding
-const CP_SHARE = 0.1;                    // 10% of a subject's XP goes to its checkpoints (the boss counts double)
 const XP_PER_SUBJECT_LEVEL = 100;        // subject levels: 1 level per 100 XP of that subject
 
 const RANKS = [
@@ -41,7 +39,7 @@ const fmtXP = (x) => Math.round(x).toLocaleString();
 
 /* ---------------- world model from syllabus ----------------
    ids: topic  <world>-t<n>      official subtopic  <topic>-s<n>
-        custom subtopic <topic>~<random>   checkpoint <world>-cp<n>   boss <world>-boss
+        custom subtopic <topic>~<random>   (old saves may hold checkpoint <world>-cp<n> / <world>-boss: dropped in v8)
    A topic with no official subtopics has one part: the topic itself (<topic>-s1). */
 const WORLDS = [];
 const WORLD_BY_ID = {};
@@ -55,21 +53,8 @@ for (const saga of window.SYLLABUS) {
       const parts = (subs.length ? subs : [text]).map((s, j) => ({ id: `${id}-s${j + 1}`, num: j + 1, text: s, topicId: id }));
       return { id, kind: "topic", num: i + 1, text, parts, single: !subs.length };
     });
-    const segCount = topics.length <= 5 ? 1 : Math.ceil(topics.length / CP_EVERY);
-    const cpUnit = (xp * CP_SHARE) / (segCount + 1); // each checkpoint 1 unit, boss 2 units
-    topics.forEach((t) => (t.xp = (xp * (1 - CP_SHARE)) / topics.length));
-    const nodes = [];
-    for (let s = 0; s < segCount; s++) {
-      const chunk = segCount === 1 ? topics : topics.slice(s * CP_EVERY, (s + 1) * CP_EVERY);
-      chunk.forEach((t) => { t.seg = s; nodes.push(t); });
-      const last = s === segCount - 1;
-      nodes.push({
-        id: last ? `${w.id}-boss` : `${w.id}-cp${s + 1}`,
-        kind: last ? "boss" : "checkpoint", seg: s,
-        text: last ? `Final Boss of ${w.name}` : `Checkpoint ${s + 1}`,
-        xp: last ? cpUnit * 2 : cpUnit,
-      });
-    }
+    topics.forEach((t) => (t.xp = xp / topics.length));
+    const nodes = topics; // a world is just its topics, all open (checkpoints and bosses were removed 2026-12-03)
     const world = { ...w, sagaId: saga.id, sagaName: saga.name, nodes, xp, maxLevel: Math.max(1, Math.round(xp / XP_PER_SUBJECT_LEVEL)), boost: saga.id === "prelims" ? PRELIMS_BOOST : 1 };
     WORLDS.push(world);
     WORLD_BY_ID[w.id] = world;
@@ -83,7 +68,7 @@ const TOTAL_XP = WORLDS.reduce((a, w) => a + w.xp, 0);
 function defaultState() {
   const t = todayStr();
   return {
-    version: 7,
+    version: 8,
     created: t,
     lastProcessed: addDays(t, -1),
     points: 0,
@@ -144,6 +129,7 @@ function adopt(data) {
 // v1 -> v2: topics became subtopics (parts). A finished topic marks all its parts finished;
 // her own v1 sub-points become custom subtopics. English moved from Scribe's Hall to its own world.
 function migrate() {
+  const from = S.version;
   if (S.version < 2) migrateV1();
   if (S.version < 3) {
     // v2 -> v3: points became coins with new rules. Drop the old penalty/bonus settings.
@@ -151,7 +137,7 @@ function migrate() {
     S.quests.forEach((q) => delete q.points);
     // hours already logged and topics already finished count as paid, so nothing is paid twice
     for (const dy of Object.values(S.days)) dy.hourCoins = Math.floor((dy.hours || 0) + 1e-9);
-    for (const w of WORLDS) for (const t of w.nodes) if (t.kind === "topic" && topicDone(t)) ns(t.id).coins = S.settings.coinsPerTopic;
+    for (const w of WORLDS) for (const t of w.nodes) if (topicDone(t)) ns(t.id).coins = S.settings.coinsPerTopic;
     S.version = 3;
   }
   if (S.version < 4) {
@@ -178,13 +164,25 @@ function migrate() {
     delete S.activeWorld;
     S.version = 7;
   }
+  if (S.version < 8) {
+    // v7 -> v8: checkpoints and bosses removed. Their 10% of each subject's XP moved to the topics,
+    // so XP already locked into finished subtopics grows by 1/0.9, as if it had been earned under the new split.
+    for (const [id, st] of Object.entries(S.nodes)) {
+      if (/-(cp\d+|boss)$/.test(id)) delete S.nodes[id];
+      else if (from >= 2 && st?.done && typeof st.xp === "number") st.xp /= 0.9; // v1 saves were just re-split at the new size
+    }
+    // the checkpoint titles "Gatekeeper" and "Siege Breaker" are gone
+    if (S.equippedTitle === "first-cp" || S.equippedTitle === "cp10") S.equippedTitle = null;
+    if (S.seenTitles) S.seenTitles = S.seenTitles.filter((id) => id !== "first-cp" && id !== "cp10");
+    S.version = 8;
+  }
   S.activeWorlds = (S.activeWorlds || []).filter((id) => WORLD_BY_ID[id]);
 }
 function migrateV1() {
   const N = S.nodes;
   if (N["m-essay-t2"]) { N["m-eng-t1"] = N["m-essay-t2"]; delete N["m-essay-t2"]; }
   for (const w of WORLDS) for (const t of w.nodes) {
-    if (t.kind !== "topic" || !N[t.id]) continue;
+    if (!N[t.id]) continue;
     const old = N[t.id];
     const oldSubs = old.subs || [];
     N[t.id] = { custom: oldSubs.map((s) => ({ id: `${t.id}~${s.id}`, name: s.name })) };
@@ -343,31 +341,18 @@ function uncompletePart(p) {
   if (st) { st.done = false; delete st.xp; }
 }
 
-function segUnlocked(world, seg) {
-  if (seg === 0) return true;
-  const cp = world.nodes.find((n) => n.kind !== "topic" && n.seg === seg - 1);
-  return !!S.nodes[cp.id]?.passed;
-}
-// topic: locked | open | done | rusty      checkpoint/boss: locked | sealed | open | done
+// every topic and subtopic is open from the start. topic: open | done | rusty
 function nodeStatus(world, node) {
-  if (!segUnlocked(world, node.seg)) return "locked";
-  if (node.kind === "topic") {
-    const parts = topicParts(node);
-    if (!parts.every((p) => partDone(p.id))) return "open";
-    return parts.some((p) => isRusty(p.id)) ? "rusty" : "done";
-  }
-  if (S.nodes[node.id]?.passed) return "done";
-  const ready = world.nodes.every((n) => n.kind !== "topic" || n.seg !== node.seg || topicDone(n));
-  return ready ? "open" : "sealed";
+  const parts = topicParts(node);
+  if (!parts.every((p) => partDone(p.id))) return "open";
+  return parts.some((p) => isRusty(p.id)) ? "rusty" : "done";
 }
-// part: locked | open | done | rusty
+// part: open | done | rusty
 function partStatus(world, topic, p) {
-  if (!segUnlocked(world, topic.seg)) return "locked";
   return partDone(p.id) ? (isRusty(p.id) ? "rusty" : "done") : "open";
 }
 
 function earnedXP(node) {
-  if (node.kind !== "topic") return S.nodes[node.id]?.passed ? node.xp : 0;
   return topicParts(node).reduce((a, p) => {
     if (!partDone(p.id)) return a;
     const xp = S.nodes[p.id].xp || 0;
@@ -386,7 +371,7 @@ function progress() {
 }
 const worldEarned = (w) => w.nodes.reduce((a, n) => a + earnedXP(n), 0);
 const worldProgress = (w) => Math.min(1, worldEarned(w) / w.xp);
-const worldComplete = (w) => w.nodes.every((n) => (n.kind === "topic" ? topicDone(n) : S.nodes[n.id]?.passed));
+const worldComplete = (w) => w.nodes.every(topicDone);
 // subject level: 1 .. w.maxLevel, scaled by the subject's XP
 const worldLevel = (w) => (worldComplete(w) ? w.maxLevel : Math.min(w.maxLevel - 1, 1 + Math.floor((w.maxLevel - 1) * worldProgress(w))) || 1);
 const rankFor = (lvl) => RANKS.filter(([l]) => lvl >= l).pop()[1];
@@ -434,7 +419,6 @@ function syncHourCoins() {
 // A finished topic (every subtopic done) pays once; if it becomes unfinished again, the coins go back.
 function syncTopicCoins() {
   for (const w of WORLDS) for (const t of w.nodes) {
-    if (t.kind !== "topic") continue;
     const done = topicDone(t), st = S.nodes[t.id];
     if (done && !st?.coins) {
       const c = S.settings.coinsPerTopic;
@@ -616,17 +600,16 @@ async function ensurePush() {
 document.addEventListener("pointerdown", () => { if (pushSupported() && Notification.permission === "default") ensurePush(); });
 
 /* ---------------- AI tests ("The System") ----------------
-   Finishing a subtopic, revising one, and clearing a checkpoint or the boss all need a test, which
+   Finishing a subtopic and revising one both need a test, which
    Claude (Haiku) writes and grades on the server (worker/ai-test.mjs). Pass mark: S.settings.passMark.
    - subtopic: 3 MCQ + 2 short. Locked until passed; a fail starts a retest with fresh questions.
    - revision: the same test, but she can close it (the subtopic stays rusty).
-   - checkpoint: 6 MCQ + 4 short on its topics; boss: 9 MCQ + 6 short on the whole world, harder. Both locked.
    The open test lives only in this tab, so reloading the page drops it (the user's choice).
    If the AI can't be reached (no key, no credit, offline) the item is marked complete without a test. */
 // [MCQs, written answers]. Mains worlds (GS, Essay, English, Anthropology) get descriptive answers only.
 const TEST_SIZE = {
-  prelims: { sub: [3, 2], rev: [3, 2], cp: [6, 4], boss: [9, 6] },
-  mains: { sub: [0, 2], rev: [0, 2], cp: [0, 3], boss: [0, 5] },
+  prelims: { sub: [3, 2], rev: [3, 2] },
+  mains: { sub: [0, 2], rev: [0, 2] },
 };
 const examOf = (w) => (w.sagaId === "prelims" ? "prelims" : "mains");
 const testCount = (w, kind) => TEST_SIZE[examOf(w)][kind].reduce((a, b) => a + b, 0);
@@ -639,16 +622,10 @@ async function testApi(path, body) {
   return d;
 }
 
-// syllabus text for a test: the subtopic with its topic, or every topic (with subtopics) a checkpoint covers
+// syllabus text for a test: the subtopic with its topic
 function partTestItems(t, p) {
   if (t.single && !p.custom) return [t.text];
   return [`Topic: ${t.text}\n  ${p.custom ? "Her own subtopic" : "Subtopic"}: ${p.text}`];
-}
-function topicsTestItems(topics) {
-  return topics.map((t) => {
-    const parts = topicParts(t).filter((p) => !(t.single && !p.custom && p.text === t.text));
-    return `Topic ${t.num}: ${t.text}${parts.length ? `\n  Subtopics: ${parts.map((p) => p.text).join("; ")}` : ""}`;
-  });
 }
 
 function startTest(opts) {
@@ -731,7 +708,7 @@ function onTestClick(e) {
 
 function drawTest() {
   const T = activeTest, [nm, nsh] = TEST_SIZE[T.exam][T.kind], mains = T.exam === "mains";
-  const head = `<div class="st-kicker">${T.kind === "boss" ? "⚠ Boss Battle" : T.kind === "cp" ? "⚠ Trial" : T.kind === "rev" ? "Revision Quiz" : "⚠ Quest"}${T.attempt > 1 ? ` · Attempt ${T.attempt}` : ""}${T.mock ? ` <span class="pill">mock</span>` : ""}</div>
+  const head = `<div class="st-kicker">${T.kind === "rev" ? "Revision Quiz" : "⚠ Quest"}${T.attempt > 1 ? ` · Attempt ${T.attempt}` : ""}${T.mock ? ` <span class="pill">mock</span>` : ""}</div>
     <div class="st-for">${esc(T.title)}</div>`;
   const closeX = T.locked ? "" : `<button class="x" data-t="close" aria-label="Close">✕</button>`;
   let body = "";
@@ -752,7 +729,7 @@ function drawTest() {
     body = `<p class="st-wait"><span class="st-spin"></span>The System is grading your answers…</p>`;
   } else if (T.phase === "result") {
     const btn = T.passed
-      ? `<button class="primary st-go" data-t="pass">${T.kind === "boss" ? "Claim victory" : T.kind === "cp" ? "Break the seal" : T.kind === "rev" ? "Count the revision" : "Complete the subtopic"}</button>`
+      ? `<button class="primary st-go" data-t="pass">${T.kind === "rev" ? "Count the revision" : "Complete the subtopic"}</button>`
       : `<button class="primary st-go" data-t="retest">Begin retest</button>${T.locked ? "" : ` <button class="ghost" data-t="close">Close</button>`}`;
     body = `<div class="st-score ${T.passed ? "good" : "bad"}"><b>${T.score}%</b><span>${T.passed ? "Test cleared" : `Not enough. You need ${S.settings.passMark}%`}</span></div>
       ${T.passed ? "" : `<p class="muted center">${T.locked ? "Read the feedback below, then take the retest. It has new questions." : "Read the feedback, then retry or come back later. The subtopic stays rusty until you pass."}</p>`}
@@ -784,33 +761,28 @@ function drawTest() {
   if (!card) { card = document.createElement("div"); card.className = "st-card"; T.el.appendChild(card); }
   card.innerHTML = `${closeX}${head}${body}`;
   card.scrollTop = 0;
-  if (T.phase === "result") window.FX?.testResult(card, { score: T.score, passed: T.passed, kind: T.kind });
+  if (T.phase === "result") window.FX?.testResult(card, { score: T.score, passed: T.passed });
 }
 
 /* ---------------- titles ---------------- */
 function stats() {
-  let topicsDone = 0, cpPassed = 0;
-  for (const w of WORLDS) for (const n of w.nodes) {
-    if (n.kind === "topic" && topicDone(n)) topicsDone++;
-    if (n.kind !== "topic" && S.nodes[n.id]?.passed) cpPassed++;
-  }
+  let topicsDone = 0;
+  for (const w of WORLDS) for (const n of w.nodes) if (topicDone(n)) topicsDone++;
   const hq = hoursQuest();
   let hours = 0, goalDays = 0;
   for (const dy of Object.values(S.days)) {
     hours += dy.hours || 0;
     if (hq && dy.hours >= hq.target - 1e-9) goalDays++;
   }
-  return { topicsDone, cpPassed, hours, goalDays, revisions: S.totalRevisions, lifetime: S.lifetimePoints };
+  return { topicsDone, hours, goalDays, revisions: S.totalRevisions, lifetime: S.lifetimePoints };
 }
 
 function allTitles() {
   const p = progress(), st = stats();
   const list = RANKS.map(([lvl, name]) => ({ id: `rank-${lvl}`, name, group: "Ranks", desc: `Reach level ${lvl}`, earned: p.level >= lvl, prog: Math.min(1, p.level / lvl) }));
-  for (const w of WORLDS) list.push({ id: `world-${w.id}`, name: w.title, group: "Conquests", icon: w.icon, desc: `Conquer ${w.name}: every topic and checkpoint`, earned: worldComplete(w), prog: worldProgress(w) });
+  for (const w of WORLDS) list.push({ id: `world-${w.id}`, name: w.title, group: "Conquests", icon: w.icon, desc: `Conquer ${w.name}: every topic`, earned: worldComplete(w), prog: worldProgress(w) });
   const ach = [
     ["first-topic", "First Step", "Complete your first topic", st.topicsDone, 1],
-    ["first-cp", "Gatekeeper", "Pass your first checkpoint", st.cpPassed, 1],
-    ["cp10", "Siege Breaker", "Pass 10 checkpoints", st.cpPassed, 10],
     ["h100", "Centurion of Hours", "Log 100 study hours", st.hours, 100],
     ["h500", "Iron Will", "Log 500 study hours", st.hours, 500],
     ["h1000", "The Unbroken", "Log 1,000 study hours", st.hours, 1000],
@@ -898,7 +870,7 @@ function partTest(id) {
     onAttempt: (score) => logTest(id, "sub", score),
     onPass: (score) => {
       const h = findPart(id); // look it up again: another device may have saved meanwhile
-      if (!h || partDone(id) || partStatus(h.world, h.topic, h.part) === "locked") return;
+      if (!h || partDone(id)) return;
       if (score == null) logTest(id, "sub", null);
       const xp = completePart(h.topic, h.part), t = h.topic;
       if (topicDone(t)) toast(`Subtopic done (+${fmtXP(xp)} XP). Topic ${t.num} conquered! ⚔`, "xp", 5000);
@@ -951,7 +923,7 @@ const actions = {
   "select-node": (el) => {
     const id = el.dataset.id;
     const hit = NODE_BY_ID[id];
-    if (hit?.node.kind === "topic") {
+    if (hit) {
       if (ui.node === id && ui.open === id) { ui.node = null; ui.open = null; }
       else { ui.node = id; ui.open = id; }
     } else {
@@ -965,8 +937,7 @@ const actions = {
 
   // a topic with one part: finishing it means passing that part's test
   "complete-topic": (el) => {
-    const { node: t, world: w } = NODE_BY_ID[el.dataset.id];
-    if (nodeStatus(w, t) === "locked") return toast("This topic is still locked.", "bad");
+    const t = NODE_BY_ID[el.dataset.id].node;
     const parts = topicParts(t).filter((p) => !partDone(p.id));
     if (parts.length === 1) partTest(parts[0].id);
   },
@@ -978,8 +949,7 @@ const actions = {
   "toggle-part": (el) => {
     const hit = findPart(el.dataset.id);
     if (!hit) return;
-    const { part: p, topic: t, world: w } = hit;
-    if (partStatus(w, t, p) === "locked") return toast("Clear the earlier checkpoint first.", "bad");
+    const p = hit.part;
     if (partDone(p.id)) { uncompletePart(p); commit(); }
     else partTest(p.id);
   },
@@ -1014,25 +984,6 @@ const actions = {
     delete S.nodes[hit.part.id];
     if (ui.node === hit.part.id) ui.node = hit.topic.id;
     commit();
-  },
-  // checkpoint (6 MCQ + 4 short on its topics) or boss (9 + 6 on the whole world). Locked until passed.
-  "start-trial": (el) => {
-    const id = el.dataset.id, { node: n, world: w } = NODE_BY_ID[id];
-    if (nodeStatus(w, n) !== "open") return;
-    const topics = w.nodes.filter((x) => x.kind === "topic" && (n.kind === "boss" || x.seg === n.seg));
-    startTest({
-      kind: n.kind === "boss" ? "boss" : "cp", exam: examOf(w), locked: true, subject: w.source, items: topicsTestItems(topics),
-      title: n.kind === "boss" ? `Final Boss of ${w.name}` : `${n.text} of ${w.name}`,
-      onAttempt: (score) => { (ns(id).attempts ||= []).push({ date: todayStr(), score }); save(); },
-      onPass: (score) => {
-        const st = ns(id);
-        if (st.passed) return;
-        st.passed = true; st.score = score;
-        if (score == null) st.attempts = [...(st.attempts || []), { date: todayStr(), score: null }];
-        toast(n.kind === "boss" ? `🐉 BOSS DEFEATED${score != null ? ` with ${score}%` : ""}! +${fmtXP(n.xp)} XP` : `🛡️ Checkpoint cleared${score != null ? ` with ${score}%` : ""}! +${fmtXP(n.xp)} XP. New topics unlocked.`, "xp", 6000);
-        commit();
-      },
-    });
   },
 
   "pomo-main": () => {
@@ -1271,7 +1222,7 @@ function renderWorld() {
     }
     const partNodes = openParts.map((p, j) => {
       const s = partStatus(w, t, p), sel = ui.node === p.id, { x, y: py } = pxy(j);
-      const inner2 = s === "locked" ? "🔒" : s === "done" ? "✓" : s === "rusty" ? "⟳" : p.custom ? "★" : j + 1;
+      const inner2 = s === "done" ? "✓" : s === "rusty" ? "⟳" : p.custom ? "★" : j + 1;
       const lab = p.text.length > 17 ? p.text.slice(0, 16) + "…" : p.text;
       return `<g class="node part st-${s} ${p.custom ? "custom" : ""} ${sel ? "sel" : ""}" data-action="select-node" data-id="${p.id}" transform="translate(${x},${py})">
         <title>${esc(p.text)}</title><circle class="glow" r="26"/><circle class="shape" r="18"/>
@@ -1287,28 +1238,19 @@ function renderWorld() {
   }
 
   const nodes = pts.map(({ n, x, y }) => {
-    const s = nodeStatus(w, n), sel = ui.node === n.id || (n.kind === "topic" && ui.open === n.id);
+    const s = nodeStatus(w, n), sel = ui.node === n.id || ui.open === n.id;
     const first = n.text.split("\n")[0];
-    const label = n.kind === "topic" ? (first.length > maxLabel ? first.slice(0, maxLabel - 1) + "…" : first) : n.kind === "boss" ? "FINAL BOSS" : n.text;
-    let shape, inner;
-    if (n.kind === "topic") {
-      const parts = topicParts(n), dn = parts.filter((p) => partDone(p.id)).length, C = 2 * Math.PI * 37;
-      shape = `<circle class="shape" r="30"/>${parts.length > 1 ? `<circle class="tring-bg" r="37"/><circle class="tring" r="37" stroke-dasharray="${((C * dn) / parts.length).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90)"/>` : ""}`;
-      inner = s === "locked" ? "🔒" : s === "done" ? "✓" : s === "rusty" ? "⟳" : n.num;
-    } else if (n.kind === "checkpoint") {
-      shape = `<rect class="shape" x="-27" y="-27" width="54" height="54" rx="6" transform="rotate(45)"/>`;
-      inner = s === "locked" || s === "sealed" ? "🔒" : s === "done" ? "✓" : "🛡️";
-    } else {
-      shape = `<circle class="shape" r="40"/>`;
-      inner = s === "done" ? "👑" : "🐉";
-    }
-    return `<g class="node ${n.kind} st-${s} ${sel ? "sel" : ""}" data-action="select-node" data-id="${n.id}" transform="translate(${x},${y})">
-      <circle class="glow" r="${n.kind === "boss" ? 52 : 42}"/>${shape}
+    const label = first.length > maxLabel ? first.slice(0, maxLabel - 1) + "…" : first;
+    const parts = topicParts(n), dn = parts.filter((p) => partDone(p.id)).length, C = 2 * Math.PI * 37;
+    const shape = `<circle class="shape" r="30"/>${parts.length > 1 ? `<circle class="tring-bg" r="37"/><circle class="tring" r="37" stroke-dasharray="${((C * dn) / parts.length).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90)"/>` : ""}`;
+    const inner = s === "done" ? "✓" : s === "rusty" ? "⟳" : n.num;
+    return `<g class="node topic st-${s} ${sel ? "sel" : ""}" data-action="select-node" data-id="${n.id}" transform="translate(${x},${y})">
+      <circle class="glow" r="42"/>${shape}
       <text class="inner" y="${typeof inner === "number" ? 7 : 8}" text-anchor="middle">${inner}</text>
-      <text class="nlabel" y="${n.kind === "boss" ? 64 : 56}" text-anchor="middle">${esc(label)}</text></g>`;
+      <text class="nlabel" y="56" text-anchor="middle">${esc(label)}</text></g>`;
   }).join("");
   const pr = worldProgress(w), active = S.activeWorlds.includes(w.id);
-  const done = w.nodes.filter((n) => n.kind === "topic" && topicDone(n)).length, tot = w.nodes.filter((n) => n.kind === "topic").length;
+  const done = w.nodes.filter(topicDone).length, tot = w.nodes.length;
   const sel = ui.node && (NODE_BY_ID[ui.node] || findPart(ui.node));
   return `<section class="world-view ${sel ? "with-panel" : ""}">
     <div class="world-main">
@@ -1330,10 +1272,9 @@ function renderWorld() {
   </section>`;
 }
 
-const statusChipFor = (s, kind) => ({
-  locked: `<span class="pill">🔒 Locked</span>`, sealed: `<span class="pill">🔒 Sealed</span>`,
+const statusChipFor = (s) => ({
   open: `<span class="pill blue">⚔ Available</span>`,
-  done: `<span class="pill green">✓ ${kind === "checkpoint" ? "Cleared" : "Conquered"}</span>`,
+  done: `<span class="pill green">✓ Conquered</span>`,
   rusty: `<span class="pill rust">⟳ Rusty: needs revision</span>`,
 }[s]);
 const closeBtn = `<button class="x" data-action="close-panel" aria-label="Close">✕</button>`;
@@ -1353,13 +1294,11 @@ function testInfo(id) {
 
 function renderPartPanel(w, t, p) {
   const s = partStatus(w, t, p), worth = partWorth(t, p);
-  const prevCp = w.nodes.find((x) => x.kind !== "topic" && x.seg === t.seg - 1);
   return `${closeBtn}
     <div class="p-kicker">${p.custom ? "Your own subtopic" : `Subtopic ${p.num}`} of Topic ${t.num} · ${partDone(p.id) ? "" : "worth "}${fmtXP(worth)} XP</div>
     <h2 class="p-title">${esc(p.text)}</h2>
     <p class="parent"><button class="link" data-action="select-node" data-id="${t.id}">← Topic ${t.num}: ${esc(short(t.text, 70))}</button></p>
-    ${statusChipFor(s, "part")}
-    ${s === "locked" ? `<p class="muted">Clear <b>${esc(prevCp.text)}</b> to unlock this topic.</p>` : ""}
+    ${statusChipFor(s)}
     ${s === "rusty" ? `<p class="warn">This subtopic has gone rusty. It only gives ${RUST_KEEP * 100}% of its XP until you revise it.</p>` : ""}
     ${revisionInfo(p.id, s)}
     <div class="p-actions">
@@ -1373,59 +1312,38 @@ function renderPartPanel(w, t, p) {
 }
 
 function renderPanel(w, n) {
-  const s = nodeStatus(w, n), st = S.nodes[n.id] || {};
-  const statusChip = statusChipFor(s, n.kind === "topic" ? "topic" : "checkpoint");
-
-  if (n.kind === "topic") {
-    const parts = topicParts(n), doneN = parts.filter((p) => partDone(p.id)).length;
-    const prevCp = w.nodes.find((x) => x.kind !== "topic" && x.seg === n.seg - 1);
-    const remaining = parts.filter((p) => !partDone(p.id)).reduce((a, p) => a + partWorth(n, p), 0);
-    const single = parts.length === 1;
-    const rustyN = parts.filter((p) => isRusty(p.id)).length;
-    const addRow = s !== "locked" ? `<div class="row"><input id="sub-input" placeholder="Add your own subtopic" data-enter="add-sub" data-id="${n.id}"><button data-action="add-sub" data-id="${n.id}">Add</button></div>` : "";
-    return `${closeBtn}
-      <div class="p-kicker">Topic ${n.num} · ${fmtXP(n.xp)} XP${single ? "" : ` · ${doneN}/${parts.length} subtopics`}</div>
-      <h2 class="p-title">${esc(n.text)}</h2>
-      ${statusChip}
-      ${s === "locked" ? `<p class="muted">Clear <b>${esc(prevCp.text)}</b> to unlock this topic.</p>` : ""}
-      ${rustyN ? `<p class="warn">${single ? "This topic has" : `${rustyN} subtopic(s) have`} gone rusty. Rusty parts only give ${RUST_KEEP * 100}% of their XP until revised.</p>` : ""}
-      ${single ? revisionInfo(parts[0].id, partStatus(w, n, parts[0])) : ""}
-      <div class="p-actions">
-        ${s === "open" && single ? `<button class="primary" data-action="complete-topic" data-id="${n.id}">⚔ Take the test to complete (+${fmtXP(remaining)} XP)</button>` : ""}
-        ${single && partDone(parts[0].id) ? `<button class="primary" data-action="revise" data-id="${parts[0].id}">📖 Revise: take a quiz</button>` : ""}
-      </div>
-      ${s === "open" && single ? `<p class="muted small">${testCount(w, "sub")} questions written and graded by AI. You need ${S.settings.passMark}% to pass.</p>` : ""}
-      ${s === "open" && !single ? `<p class="muted small">Tap a subtopic to finish it. Each one has its own ${testCount(w, "sub")}-question test.</p>` : ""}
-      ${single ? testInfo(parts[0].id) : ""}
-      ${single ? `${s !== "locked" ? `<h3>Split it up</h3><p class="muted small">Add your own subtopics. The topic's remaining XP is shared equally between everything not yet done.</p>${addRow}` : ""}` : `
-      <h3>Subtopics</h3>
-      <p class="muted small">Each subtopic locks in an equal share of the topic's remaining XP when you finish it. Adding your own re-splits only what's left.</p>
-      <ul class="subs">${parts.map((p) => {
-        const ps = partStatus(w, n, p);
-        return `<li class="${partDone(p.id) ? "done" : ""} ${ps === "rusty" ? "rusty" : ""}">
-          <button class="chk" data-action="toggle-part" data-id="${p.id}" ${ps === "locked" ? "disabled" : ""}>${partDone(p.id) ? "✓" : ""}</button>
-          <span data-action="select-node" data-id="${p.id}" class="sub-name">${p.custom ? "★ " : ""}${esc(p.text)}</span>
-          <small class="sub-xp">${ps === "rusty" ? `<button class="mini-btn" data-action="revise" data-id="${p.id}">Revise</button>` : `${fmtXP(partWorth(n, p))} XP`}</small>
-          ${p.custom ? `<button class="icon-btn" data-action="del-sub" data-id="${p.id}" title="Remove">✕</button>` : ""}</li>`;
-      }).join("")}</ul>
-      ${addRow}`}
-      ${doneN ? `<p class="undo"><button class="link" data-action="undo-topic" data-id="${n.id}">Undo ${single ? "completion" : "all subtopics"}</button></p>` : ""}`;
-  }
-
-  const covered = w.nodes.filter((x) => x.kind === "topic" && x.seg === n.seg);
-  const attempts = st.attempts || [];
+  const s = nodeStatus(w, n);
+  const parts = topicParts(n), doneN = parts.filter((p) => partDone(p.id)).length;
+  const remaining = parts.filter((p) => !partDone(p.id)).reduce((a, p) => a + partWorth(n, p), 0);
+  const single = parts.length === 1;
+  const rustyN = parts.filter((p) => isRusty(p.id)).length;
+  const addRow = `<div class="row"><input id="sub-input" placeholder="Add your own subtopic" data-enter="add-sub" data-id="${n.id}"><button data-action="add-sub" data-id="${n.id}">Add</button></div>`;
   return `${closeBtn}
-    <div class="p-kicker">${n.kind === "boss" ? "Final Boss" : "Checkpoint"} · ${fmtXP(n.xp)} XP</div>
-    <h2 class="p-title">${n.kind === "boss" ? "🐉 " : "🛡️ "}${esc(n.text)}</h2>
-    ${statusChip}
-    <h3>Covers</h3>
-    <ul class="covers">${covered.map((x) => `<li class="${topicDone(x) ? "done" : ""}">${topicDone(x) ? "✓" : "○"} ${esc(short(x.text, 90))}</li>`).join("")}</ul>
-    ${s === "locked" ? `<p class="muted">Clear the earlier checkpoint first.</p>` : ""}
-    ${s === "sealed" ? `<p class="muted">Finish every topic above to break the seal.</p>` : ""}
-    ${s === "open" ? `<p>${n.kind === "boss" ? `Face the boss: <b>${testCount(w, "boss")} hard questions</b> on the whole world` : `A trial of <b>${testCount(w, "cp")} questions</b> on the topics above`}, written and graded by AI. You need <b>${S.settings.passMark}%</b> to pass, and the test stays open until you do.</p>
-      <button class="primary" data-action="start-trial" data-id="${n.id}">${n.kind === "boss" ? "🐉 Challenge the boss" : "🛡️ Begin the trial"}</button>` : ""}
-    ${st.passed ? `<p class="good">${st.score != null ? `Cleared with ${st.score}%.` : "Cleared."}</p>` : ""}
-    ${attempts.length ? `<h3>Attempts</h3><ul class="attempts">${attempts.map((a) => `<li><span>${niceDate(a.date)}</span><b class="${a.score == null || a.score >= S.settings.passMark ? "good" : "bad"}">${a.score == null ? "no test" : `${a.score}%`}</b></li>`).join("")}</ul>` : ""}`;
+    <div class="p-kicker">Topic ${n.num} · ${fmtXP(n.xp)} XP${single ? "" : ` · ${doneN}/${parts.length} subtopics`}</div>
+    <h2 class="p-title">${esc(n.text)}</h2>
+    ${statusChipFor(s)}
+    ${rustyN ? `<p class="warn">${single ? "This topic has" : `${rustyN} subtopic(s) have`} gone rusty. Rusty parts only give ${RUST_KEEP * 100}% of their XP until revised.</p>` : ""}
+    ${single ? revisionInfo(parts[0].id, partStatus(w, n, parts[0])) : ""}
+    <div class="p-actions">
+      ${s === "open" && single ? `<button class="primary" data-action="complete-topic" data-id="${n.id}">⚔ Take the test to complete (+${fmtXP(remaining)} XP)</button>` : ""}
+      ${single && partDone(parts[0].id) ? `<button class="primary" data-action="revise" data-id="${parts[0].id}">📖 Revise: take a quiz</button>` : ""}
+    </div>
+    ${s === "open" && single ? `<p class="muted small">${testCount(w, "sub")} questions written and graded by AI. You need ${S.settings.passMark}% to pass.</p>` : ""}
+    ${s === "open" && !single ? `<p class="muted small">Tap a subtopic to finish it. Each one has its own ${testCount(w, "sub")}-question test.</p>` : ""}
+    ${single ? testInfo(parts[0].id) : ""}
+    ${single ? `<h3>Split it up</h3><p class="muted small">Add your own subtopics. The topic's remaining XP is shared equally between everything not yet done.</p>${addRow}` : `
+    <h3>Subtopics</h3>
+    <p class="muted small">Each subtopic locks in an equal share of the topic's remaining XP when you finish it. Adding your own re-splits only what's left.</p>
+    <ul class="subs">${parts.map((p) => {
+      const ps = partStatus(w, n, p);
+      return `<li class="${partDone(p.id) ? "done" : ""} ${ps === "rusty" ? "rusty" : ""}">
+        <button class="chk" data-action="toggle-part" data-id="${p.id}">${partDone(p.id) ? "✓" : ""}</button>
+        <span data-action="select-node" data-id="${p.id}" class="sub-name">${p.custom ? "★ " : ""}${esc(p.text)}</span>
+        <small class="sub-xp">${ps === "rusty" ? `<button class="mini-btn" data-action="revise" data-id="${p.id}">Revise</button>` : `${fmtXP(partWorth(n, p))} XP`}</small>
+        ${p.custom ? `<button class="icon-btn" data-action="del-sub" data-id="${p.id}" title="Remove">✕</button>` : ""}</li>`;
+    }).join("")}</ul>
+    ${addRow}`}
+    ${doneN ? `<p class="undo"><button class="link" data-action="undo-topic" data-id="${n.id}">Undo ${single ? "completion" : "all subtopics"}</button></p>` : ""}`;
 }
 
 /* ---- quests ---- */
@@ -1456,7 +1374,6 @@ function renderQuests() {
   // revision queue
   const queue = [];
   for (const w of WORLDS) for (const n of w.nodes) {
-    if (n.kind !== "topic") continue;
     for (const p of topicParts(n)) if (partDone(p.id)) queue.push({ n, p, w, due: dueDate(p.id) });
   }
   queue.sort((a, b) => (a.due < b.due ? -1 : 1));
@@ -1595,7 +1512,7 @@ function renderSettings() {
     <div class="card"><h2>How XP works</h2>
       <p class="muted small">Each subject's XP comes from its official exam marks (1 mark = ${XP_PER_MARK} XP). Prelims counts ×${PRELIMS_BOOST}, since it's the first exam.
         Every topic in a subject is worth the same; finishing a subtopic locks in an equal share of its topic's remaining XP.
-        ${CP_SHARE * 100}% of each subject's XP sits in its checkpoints and boss. Subject levels go up by 1 for every ${XP_PER_SUBJECT_LEVEL} XP of the subject.</p>
+        Subject levels go up by 1 for every ${XP_PER_SUBJECT_LEVEL} XP of the subject.</p>
       <table class="xptable"><thead><tr><th>Subject</th><th>Marks</th><th>Max XP</th><th>Max Lv</th></tr></thead><tbody>
       ${WORLDS.map((w) => `<tr><td>${w.icon} ${esc(w.name)}${w.qualifying ? ` <small class="muted">(qualifying)</small>` : ""}</td><td>${Math.round(w.marks * 10) / 10}${w.boost > 1 ? ` ×${w.boost}` : ""}</td><td>${fmtXP(w.xp)}</td><td>${w.maxLevel}</td></tr>`).join("")}
       </tbody></table>
