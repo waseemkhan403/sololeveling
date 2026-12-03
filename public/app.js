@@ -1186,8 +1186,10 @@ const globeWorlds = () => mapWorlds().map((w) => {
 const globeReady = () => !!window.Globe?.ready;
 function renderMap() {
   if (globeReady()) return ""; // the globe lives outside #view, so app re-renders never rebuild it
+  // while the globe loads, show nothing (no list flashing up for a moment); the list is only for devices without WebGL
+  if (!window.Globe?.failed) return `<div class="globe-loading" aria-label="Loading the world map"></div>`;
   return `<section class="map-fallback">
-    <p class="hint">${window.Globe?.failed ? "This device can't draw the 3D world, so here is a simple list." : "Summoning the world…"}</p>
+    <p class="hint">This device can't draw the 3D world, so here is a simple list.</p>
     <div class="mf-grid">${mapWorlds().map((w) => `<button class="mf-world" data-action="open-world" data-id="${w.id}" style="--ex:${badgeOf(w).color}">
       <span class="mf-ic">${w.icon}</span><b>${esc(w.name)}</b><small>${badgeOf(w).name} · Lv ${worldLevel(w)}/${w.maxLevel} · ${Math.floor(worldProgress(w) * 100)}%</small></button>`).join("")}</div>
   </section>`;
@@ -1212,6 +1214,8 @@ window.QuestApp = {
   goMap() { ui.view = "map"; ui.node = null; ui.open = null; ui.teleporter = false; render(); window.scrollTo(0, 0); },
 };
 window.addEventListener("globe-ready", () => { if (ui.view === "map") render(); });
+// if the globe's files never load (bad connection), fall back to the plain list instead of an empty screen
+setTimeout(() => { if (!window.Globe) { window.Globe = { failed: true }; if (ui.view === "map") render(); } }, 10000);
 
 /* ---- world view ---- */
 // Fewer nodes per row on narrower screens (tablet portrait) so labels stay readable.

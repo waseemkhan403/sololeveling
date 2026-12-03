@@ -655,3 +655,4 @@ main#view:empty { padding: 0; }
   .lvlup.special .lu-img { max-height: calc(100dvh - 32px - 250px); }
   .lvlup.special .lu-btn { margin-top: .8rem; }
 }
+.globe-loading { height: calc(100dvh - var(--hdr, 120px) - 3rem); }
