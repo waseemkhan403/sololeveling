@@ -924,8 +924,22 @@ function doRevise(id) {
 }
 
 const actions = {
-  nav: (el) => { ui.view = el.dataset.view; ui.node = null; ui.open = null; render(); window.scrollTo(0, 0); },
-  "open-world": (el) => { ui.view = "world"; ui.world = el.dataset.id; ui.node = null; ui.open = null; render(); window.scrollTo(0, 0); },
+  nav: (el) => {
+    if (window.Globe?.busy) return;
+    if (el.dataset.view === "map" && ui.view === "world" && globeReady()) return window.Globe.exit(ui.world); // pull back out to the globe
+    ui.view = el.dataset.view; ui.teleporter = false; ui.node = null; ui.open = null; render(); window.scrollTo(0, 0); },
+  "open-world": (el) => {
+    if (window.Globe?.busy) return;
+    if (ui.view === "map" && globeReady()) return window.Globe.enter(el.dataset.id);
+    ui.view = "world"; ui.world = el.dataset.id; ui.node = null; ui.open = null; render(); window.scrollTo(0, 0); },
+  teleporter: () => { ui.teleporter = true; render(); },
+  "teleporter-close": (el, e) => { if (e && e.target !== el) return; ui.teleporter = false; render(); },
+  teleport: (el) => {
+    const from = ui.world, to = el.dataset.id;
+    ui.teleporter = false;
+    if (globeReady() && !window.Globe.busy) { document.querySelector(".tp-wrap")?.remove(); return window.Globe.teleport(from, to); }
+    window.QuestApp.openWorld(to);
+  },
   // several worlds can be current at once (she studies Prelims, Mains and Optional side by side)
   "toggle-active": (el) => {
     const id = el.dataset.id, name = WORLD_BY_ID[id].name;
@@ -1111,6 +1125,7 @@ function render() {
   document.getElementById("hud").innerHTML = renderHUD();
   const views = { map: renderMap, world: renderWorld, quests: renderQuests, shop: renderShop, titles: renderTitles, settings: renderSettings };
   document.getElementById("view").innerHTML = views[ui.view]();
+  if (globeReady()) { window.Globe.update(globeWorlds()); window.Globe.setVisible(ui.view === "map"); }
   document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("on", t.dataset.view === ui.view || (ui.view === "world" && t.dataset.view === "map")));
   tick();
 }
@@ -1141,74 +1156,57 @@ function curve(p, q, bulge = 140, mid = 500) {
   return `M${p.x},${p.y} C${p.x},${my} ${q.x},${my} ${q.x},${q.y}`;
 }
 
-/* The world map is a labyrinth: a square 4-wide grid of worlds in a fixed shuffled order (MAP_ORDER).
-   Each medallion carries a small P / M / O badge for its exam and glows in that exam's colour on hover / when current. Roads join every world to its grid neighbours
-   (plus a few diagonal shortcuts), so there's no single path: she studies any worlds at once. A road is lit
-   when a world at either end has progress or is current, and solid gold when both ends are conquered. */
-const MAP = { cols: 4, cellW: 220, rowH: 215, top: 10 };
+/* The world map is a 3D globe (globe.js, Three.js + GSAP). Each world is a teleporter pad on the planet, placed
+   in one fixed order (MAP_ORDER); each carries its exam letter and glows in its exam's colour. Until the globe has
+   loaded (or on a device without WebGL) the map is a simple list. */
 const EXAM_BADGE = {
   prelims: { letter: "P", name: "Prelims", fill: "#2a210c", color: "#e3b04b" },
   mains: { letter: "M", name: "Mains", fill: "#0f1d3c", color: "#74a9ff" },
   optional: { letter: "O", name: "Optional", fill: "#22163d", color: "#b48cff" },
 };
-// Where each world sits on the map: one fixed random shuffle, Prelims/Mains/Optional mixed (the user's choice).
+const badgeOf = (w) => EXAM_BADGE[w.sagaId] || { letter: "?", name: "", color: "#e3b04b" };
+// Where each world sits on the globe: one fixed order, Prelims/Mains/Optional mixed (the user's choice).
 // Only the map position changes; progress is keyed by world id, so this never touches her save.
 // Worlds not listed here (added later) go at the end.
 const MAP_ORDER = ["p-sci", "p-history", "m-gs2", "o-anth2", "p-geo", "p-eco", "m-essay", "p-ca", "o-anth1", "m-gs3", "m-gs1", "p-env", "p-polity", "m-gs4", "p-csat", "m-eng"];
 const mapWorlds = () => [...MAP_ORDER.map((id) => WORLD_BY_ID[id]).filter(Boolean), ...WORLDS.filter((w) => !MAP_ORDER.includes(w.id))];
-function renderMap() {
-  const { cols, cellW, rowH, top } = MAP;
-  const cells = mapWorlds().map((w, i) => {
-    const row = Math.floor(i / cols), col = i % cols, x0 = col * cellW, y0 = top + row * rowH;
-    return { w, row, col, x0, y0, x: x0 + cellW / 2, y: y0 + 100 };
-  });
-  const rows = Math.ceil(cells.length / cols);
-  const at = (r, c) => (r >= 0 && c >= 0 && c < cols ? cells[r * cols + c] : null);
-  const H = top + rows * rowH;
-
-  // roads: grid neighbours, plus a diagonal shortcut in some squares of four
-  const links = [];
-  for (const c of cells) {
-    if (at(c.row, c.col + 1)) links.push([c, at(c.row, c.col + 1)]);
-    if (at(c.row + 1, c.col)) links.push([c, at(c.row + 1, c.col)]);
-    if ((c.row + 2 * c.col) % 3 === 0 && at(c.row + 1, c.col + 1) && at(c.row, c.col + 1)) {
-      links.push((c.row + c.col) % 2 ? [at(c.row, c.col + 1), at(c.row + 1, c.col)] : [c, at(c.row + 1, c.col + 1)]);
-    }
-  }
-  const paths = links.map(([p, q], i) => {
-    const mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2, len = Math.hypot(q.x - p.x, q.y - p.y), k = (i % 2 ? 1 : -1) * 30;
-    const cx = mx - ((q.y - p.y) / len) * k, cy = my + ((q.x - p.x) / len) * k; // bend sideways a little
-    const done = worldComplete(p.w) && worldComplete(q.w);
-    const lit = [p.w, q.w].some((w) => worldEarned(w) > 0 || S.activeWorlds.includes(w.id));
-    return `<path class="road ${done ? "done" : lit ? "lit" : ""}" d="M${p.x},${p.y} Q${cx.toFixed(1)},${cy.toFixed(1)} ${q.x},${q.y}"/>`;
-  }).join("");
-
-  const r = 44, C = 2 * Math.PI * (r + 7);
-  // exam badge on the medallion's top-right (colours are attributes too, so it never falls back to black)
-  const badge = (w) => {
-    const e = EXAM_BADGE[w.sagaId];
-    return e ? `<g class="exam-badge ${w.sagaId}" transform="translate(37,-37)"><title>${e.name}</title>
-      <circle r="14" fill="${e.fill}" stroke="${e.color}" stroke-width="2"/><text y="5" text-anchor="middle" fill="${e.color}">${e.letter}</text></g>` : "";
+const globeWorlds = () => mapWorlds().map((w) => {
+  const pct = worldProgress(w);
+  return {
+    id: w.id, name: w.name, icon: w.icon, exam: badgeOf(w), pct, level: worldLevel(w), maxLevel: w.maxLevel,
+    active: S.activeWorlds.includes(w.id), done: worldComplete(w), started: worldEarned(w) > 0,
+    pctText: `Lv ${worldLevel(w)}/${w.maxLevel} · ${Math.floor(pct * 100)}%`, xpText: `${fmtXP(worldEarned(w))} / ${fmtXP(w.xp)} XP`,
   };
-  const worlds = cells.map(({ w, x, y }) => {
-    const pr = worldProgress(w), active = S.activeWorlds.includes(w.id), done = worldComplete(w);
-    const ex = EXAM_BADGE[w.sagaId]?.color || "#e3b04b"; // hover / current glow in the exam's colour
-    return `<g class="world ${active ? "active" : ""} ${done ? "complete" : ""}" style="--ex:${ex}" data-action="open-world" data-id="${w.id}" transform="translate(${x},${y})">
-      <circle class="halo" r="${r + 16}"/>
-      <circle class="ring-bg" r="${r + 7}"/>
-      <circle class="ring" r="${r + 7}" stroke-dasharray="${(C * pr).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90)"/>
-      <circle class="disc" r="${r}"/>
-      <text class="icon" y="12" text-anchor="middle">${w.icon}</text>
-      <text class="wname" y="${r + 32}" text-anchor="middle">${esc(w.name)}</text>
-      <text class="wpct" y="${r + 49}" text-anchor="middle">${done ? `✦ CONQUERED ✦ Lv ${w.maxLevel}` : `Lv ${worldLevel(w)}/${w.maxLevel} · ${Math.floor(pr * 100)}%`}</text>
-      ${active ? `<text class="flag" y="${-r - 21}" text-anchor="middle">⚑ CURRENT</text>` : ""}
-      ${badge(w)}
-    </g>`;
-  }).join("");
-  return `<section class="map-wrap">
-    <svg class="map" viewBox="0 0 ${cols * cellW} ${H}" role="img" aria-label="World map">${paths}${worlds}</svg>
+});
+const globeReady = () => !!window.Globe?.ready;
+function renderMap() {
+  if (globeReady()) return ""; // the globe lives outside #view, so app re-renders never rebuild it
+  return `<section class="map-fallback">
+    <p class="hint">${window.Globe?.failed ? "This device can't draw the 3D world, so here is a simple list." : "Summoning the world…"}</p>
+    <div class="mf-grid">${mapWorlds().map((w) => `<button class="mf-world" data-action="open-world" data-id="${w.id}" style="--ex:${badgeOf(w).color}">
+      <span class="mf-ic">${w.icon}</span><b>${esc(w.name)}</b><small>${badgeOf(w).name} · Lv ${worldLevel(w)}/${w.maxLevel} · ${Math.floor(worldProgress(w) * 100)}%</small></button>`).join("")}</div>
   </section>`;
 }
+// The teleporter on each world page: every other destination, grouped by exam.
+function renderTeleporter(w) {
+  const others = mapWorlds().filter((x) => x.id !== w.id);
+  return `<div class="tp-wrap" data-action="teleporter-close">
+    <div class="tp-card" role="dialog" aria-label="Teleporter">
+      <button class="tp-x" data-action="teleporter-close" aria-label="Close">✕</button>
+      <div class="tp-head"><span class="tp-sigil" aria-hidden="true"></span><div><h2>Teleporter</h2><p>Choose a destination. You'll be beamed across the world.</p></div></div>
+      <div class="tp-grid">${others.map((x) => {
+        const e = badgeOf(x), pr = worldProgress(x), cur = S.activeWorlds.includes(x.id);
+        return `<button class="tp-dest ${cur ? "cur" : ""}" data-action="teleport" data-id="${x.id}" style="--ex:${e.color}">
+          <span class="tp-ic">${x.icon}</span><span class="tp-tx"><b>${esc(x.name)}</b><small>${e.name}${cur ? " · ⚑" : ""} · ${worldComplete(x) ? "Conquered" : `${Math.floor(pr * 100)}%`}</small></span></button>`;
+      }).join("")}</div>
+    </div>
+  </div>`;
+}
+window.QuestApp = {
+  openWorld(id) { ui.view = "world"; ui.world = id; ui.node = null; ui.open = null; ui.teleporter = false; render(); window.scrollTo(0, 0); },
+  goMap() { ui.view = "map"; ui.node = null; ui.open = null; ui.teleporter = false; render(); window.scrollTo(0, 0); },
+};
+window.addEventListener("globe-ready", () => { if (ui.view === "map") render(); });
 
 /* ---- world view ---- */
 // Fewer nodes per row on narrower screens (tablet portrait) so labels stay readable.
@@ -1307,6 +1305,7 @@ function renderWorld() {
     <div class="world-main">
       <div class="world-head">
         <button class="ghost" data-action="nav" data-view="map">← World map</button>
+        <button class="tp-btn" data-action="teleporter" title="Teleport to another world"><span class="tp-sigil sm" aria-hidden="true"></span>Teleporter</button>
         <div class="wh-title"><span class="wh-icon">${w.icon}</span><div><h1>${esc(w.name)}</h1><p>${esc(w.source)}</p></div></div>
         <div class="wh-side">
           <div class="wh-lvl" title="Subject level"><small>Subject Lv</small><b>${worldLevel(w)}</b><small>of ${w.maxLevel}</small></div>
@@ -1318,6 +1317,7 @@ function renderWorld() {
       <svg class="worldmap" viewBox="0 0 ${VW} ${H}">${paths}${branchSvg}${nodes}</svg>
     </div>
     ${sel ? `<aside class="panel">${sel.part ? renderPartPanel(sel.world, sel.topic, sel.part) : renderPanel(w, sel.node)}</aside>` : ""}
+    ${ui.teleporter ? renderTeleporter(w) : ""}
   </section>`;
 }
 
@@ -1630,11 +1630,12 @@ document.addEventListener("click", (e) => {
   const el = e.target.closest("[data-action]");
   if (!el) return;
   const fn = actions[el.dataset.action];
-  if (fn) fn(el);
+  if (fn) fn(el, e);
 });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.target.dataset?.enter) actions[e.target.dataset.enter](e.target);
-  if (e.key === "Escape" && ui.node) actions["close-panel"]();
+  if (e.key === "Escape" && ui.teleporter) { ui.teleporter = false; render(); }
+  else if (e.key === "Escape" && ui.node) actions["close-panel"]();
 });
 document.addEventListener("change", (e) => {
   const b = e.target.dataset?.bind;

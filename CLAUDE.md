@@ -28,9 +28,9 @@ These are the user's own decisions. Don't re-argue them or quietly change them. 
   - Undoing anything (hours, a topic, a quest) takes its coins back.
 - **"Study X hours" is a daily quest** (the user's preference). It is also the daily goal.
 - **Several subjects at once** (changed 2026-12-02; it used to be one subject at a time on a single path). UPSC aspirants prepare Prelims, Mains and Optional in parallel.
-  - The world map is a **square labyrinth grid** (4×4, compact cells). World positions are **one fixed random shuffle** with Prelims/Mains/Optional mixed (`MAP_ORDER` in `app.js`, decided 2026-12-02): the same on every visit and device. New worlds go at the end. There are **no exam area outlines/tints and no saga heading banners** (the user removed both). Each medallion has a badge on its top-right: **P**, **M** or **O**, and glows in its exam's colour on hover and when current: Prelims gold, Mains blue, Optional purple.
-  - Roads join every world to its grid neighbours, plus a few diagonal shortcuts, so there's no fixed order and nothing looks skipped.
-  - A road is lit when a world at either end has progress or is current, and solid gold when both ends are conquered.
+  - The world map is a **3D globe** (decided 2026-12-03; it replaced the grid/maze maps, which the user didn't like). It's a fantasy planet she can rotate smoothly (drag), zoom (pinch/scroll), and it spins slowly when idle. It fills the screen below the top bar. Each world is a **destination**: a teleporter pad with a light beam in its exam colour (Prelims gold, Mains blue, Optional purple; gold when conquered, taller when current) and a small label (icon, name, P/M/O letter, Lv and %, ⚑ Current). World positions are **one fixed order** with Prelims/Mains/Optional mixed (`MAP_ORDER` in `app.js`), spread over the planet; the planet's land is generated from a fixed noise seed, so it looks the same on every device. New worlds go at the end. There are **no exam area outlines/tints and no saga heading banners** (the user removed both).
+  - Tapping a destination flies the camera to it and shows a card (Subject Lv, progress, "Enter world"); a second tap or the button **enters with a game-style animation**: the camera dives in with warp streaks, a rune portal opens, the world page assembles out of it, and the world's name appears as a title card. "← World map" pulls back out to the globe.
+  - **Teleporter** (decided 2026-12-03): every world page has a Teleporter button listing all other destinations. Choosing one collapses the page, a beam of light arcs across the globe to the destination with the camera following, then it dives in. There are no roads between worlds any more.
   - She can mark **any number of current worlds** (`S.activeWorlds`, an array; save v7 migrated the old single `activeWorld`). They show on the map (⚑ CURRENT) and the world page.
 - **Top bar** (decided 2026-12-02): only level/title/XP bar, coins and a ⚙️ gear button for Settings. The Pomodoro button was removed from it (the timer lives on the Train page only). The tabs Map, Train, Shop, Titles stay left-aligned (right-aligned was tried and felt too empty). The "Quests" tab is now called **Train** (the route is still `#quests`). The user removed the current-worlds box, today's hours counter and the "● saved" status (removed completely, even save-failure warnings).
 - **Revision is a feature.** Topics go rusty on a spaced schedule and get revised.
@@ -71,7 +71,7 @@ These are the user's own decisions. Don't re-argue them or quietly change them. 
 - **Level-ups** show a full-screen celebration pop-up (`showLevelUp` in `app.js`). Reaching **level 2** also shows the user's "You have acquired the qualifications to be a Player" notification image (`public/img/level2.jpg`) with an "Accept" button.
 - **Titles**: rank titles by level, one conquest title per world, and feat titles. One title can be equipped.
 - **No streaks.** Missed quests cost coins instead (see above). Rest days can be booked (default 4 a month).
-- **Map of all levels**, with an **RPG/fantasy look**: dark starry background, gold, Cinzel headings, medallion worlds, dashed roads, dragon bosses. Keep new UI in this style.
+- **Map of all levels**, with an **RPG/fantasy look**: dark starry background, gold, Cinzel headings, the 3D globe, dashed roads inside worlds, dragon bosses. Keep new UI in this style.
 - **Must work on a tablet** (touch targets ≥44px, bottom-sheet panel, 3 nodes per row at narrow widths) as well as a laptop.
 - **Shop reward prices** were set by Claude as a starting point. The user may tune them later.
 
@@ -94,6 +94,8 @@ These are the user's own decisions. Don't re-argue them or quietly change them. 
   - `style.css`: colour tokens in `:root`, tablet media queries at the end.
   - `syllabus.js`: `window.SYLLABUS`.
   - `app.js`: all logic. State is `S`. It renders innerHTML strings, and events are delegated through `data-action` / `data-bind` / `data-enter`. Views are routed by hash: `#map #quests` (the Train tab) `#shop #titles #settings #world/<id>`.
+  - `globe.js`: the 3D world map (ES module, Three.js + GSAP). It lives in `#globe-stage` outside `#view`, so app re-renders never rebuild it. app.js calls `window.Globe` (`update`, `setVisible`, `enter`, `exit`, `teleport`) and the globe calls back through `window.QuestApp` (`openWorld`, `goMap`). Transition effects go in `#fx`. Without WebGL (or while it loads) the map is a plain list.
+  - `vendor/`: Three.js r187 (`three.module.js` + `three.core.js`, OrbitControls in `vendor/addons/`, MIT) and GSAP 3.15 (free), copied in so nothing loads from a CDN. An import map in `index.html` maps `three`.
 - Save API, the same in both backends:
   - `GET /api/state` returns `{rev, state}`.
   - `PUT /api/state` sends `{rev, state}` and gets back `200 {rev}`, or `409 {rev, state}` if another device saved first. The client then adopts the newer copy.
